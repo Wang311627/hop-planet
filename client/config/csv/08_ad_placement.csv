@@ -1,0 +1,9 @@
+﻿placement_id,name,ad_type,trigger_condition,daily_cap,session_cap,per_game_cap,min_interval_sec,reward,fail_fallback,priority,enabled_mvp
+ad_revive,复活,rewarded,落空且本局分数>=个人最高分80%,3,3,1,0,原地复活 分数保留 Combo归1,每日第1次可用复活券替代 其余直接结算,P0,1
+ad_double_coin,双倍金币,rewarded,结算页点击双倍按钮,5,5,1,0,本局金币x2,Toast 网络异常 请稍后,P0,1
+ad_daily_retry,每日挑战加次数,rewarded,当日免费3次用尽,2,2,0,0,当日挑战次数+1,Toast 提示明日再来,P0,1
+ad_coin_chest,金币宝箱,rewarded,首页宝箱冷却完成,3,3,0,600,150-300金币随机,按钮置灰 显示倒计时,P0,1
+ad_quest_bonus,全勤宝箱加倍,rewarded,每日任务全部完成,1,1,0,0,额外150金币,只发基础150,P1,1
+ad_skin_trial,皮肤试用,rewarded,皮肤详情页,2,2,0,0,该皮肤24小时试用,Toast 试用失败,P1,1
+int_gameover,结算插屏,interstitial,结算页关闭后 且满足频控,8,8,0,90,无,跳过不提示,P0,1
+int_home,首页插屏,interstitial,从后台切回首页,3,3,0,180,无,跳过不提示,P1,0

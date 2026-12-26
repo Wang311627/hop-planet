@@ -1,0 +1,40 @@
+﻿param_key,value,unit,desc
+T_MAX_CHARGE_MS,1000,ms,满蓄力时长 超过后不再增长
+VX_MIN,200,px/s,0% 蓄力时的水平速度
+VX_MAX,1400,px/s,100% 蓄力时的水平速度
+CHARGE_CURVE_EXP,1.2,-,power=(t/T_MAX)^exp
+T_AIR_MS,700,ms,固定滞空时间 与距离无关
+GRAVITY,2400,px/s^2,重力加速度
+VY0,840,px/s,起跳垂直初速 峰值高度 147px
+CHAR_W,96,px,角色直径 设计分辨率 750x1334
+PLATFORM_W_BASE,240,px,基准平台宽度
+PLATFORM_W_MIN,120,px,平台宽度下限
+PERFECT_BAND_PX,46,px,Perfect 判定半宽
+SNAP_TOL_PX,8,px,出界吸附容差
+LAND_FORGIVE_PX,6,px,判定视觉容错
+GAP_MIN,200,px,相邻平台中心距下限
+GAP_MAX,860,px,相邻平台中心距上限 理论最大跳跃 980px
+CHARGE_DEADZONE_MS,30,ms,小于此值松手视为误触 不跳
+SCORE_PER_LAYER,10,分,每层底分
+PERFECT_SCORE_R,10,分,Perfect 奖励 = R x 当前倍率 1x=10 5x=50
+COMBO_CAP,5.0,x,连击倍率上限
+RISK_NO_PENALTY,1,bool,险 档仅视觉警示 不扣分不减速
+REVIVE_KEEP_SCORE,1,bool,复活后保留分数 Combo 归 1
+REVIVE_PER_GAME,1,次,单局最多复活次数
+REVIVE_TICKET_DAILY_MAX,1,次,复活券每日替代广告上限 其余必须看广告
+DAILY_ATTEMPTS_FREE,3,次,每日挑战免费次数
+DAILY_RANK_REWARD_ENABLED,1,bool,每日挑战前100名发金币
+DAILY_RANK_REWARD_TOPK,100,名,发奖名次范围
+DAILY_RANK_IN_COIN_CAP,1,bool,排名奖励计入每日1200金币上限
+DAILY_RESET_HOUR,0,点,每日刷新 Asia/Shanghai
+INPUT_LOG_MAX_BYTES,1024,字节,单条输入日志上限 超出截断为抽样校验
+MVP_PLATFORM_TYPES,normal|narrow|fragile|milestone,-,MVP 启用的平台类型
+MOVE_PLATFORM_RANGE,120,px,[V1.1] 移动平台往返半径
+MOVE_PLATFORM_PERIOD,2.4,s,[V1.1] 移动平台往返周期
+FRAGILE_DELAY_MS,800,ms,易碎平台碎裂延迟 从落地判定帧开始计时
+FRAGILE_GAP_CLAMP_ENABLED,1,bool,离开易碎平台的那一跳必须夹距 否则数学不可完成
+FRAGILE_REACT_ASSUME_MS,150,ms,时间预算中的玩家反应假设
+FRAGILE_RELEASE_LATENCY_MS,50,ms,时间预算中的松手判定延迟
+FRAGILE_DESIGN_MARGIN_MS,120,ms,时间预算中的设计余量
+ICE_SLIP_LOCK_MS,150,ms,冰晶星落地操作锁定
+BOUNCE_FACTOR,1.4,x,[V1.1] 弹性平台距离系数

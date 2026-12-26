@@ -1,0 +1,9 @@
+﻿achievement_id,name,condition_type,threshold,reward_type,reward_value,mvp_enabled,desc
+A01,初出茅庐,best_layer,10,coin,200,1,首次到达10层
+A02,熔岩旅人,best_layer,20,theme,theme_02,1,到达20层 解锁熔岩主题
+A03,登高少年,best_layer,30,coin,400,1,到达30层
+A04,深海潜行,best_layer,40,theme,theme_03,1,到达40层 解锁深海主题
+A05,老练一跳,best_layer,50,coin,600,1,到达50层
+A06,虚空行者,best_layer,60,theme,theme_04,1,到达60层 解锁虚空主题
+A07,霓虹猎手,best_layer,70,theme,theme_05,0,[V1.1] 到达70层
+A08,冰晶之王,best_layer,80,theme,theme_06,0,[V1.1] 到达80层

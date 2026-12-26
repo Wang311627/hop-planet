@@ -1,0 +1,8 @@
+﻿day,reward_coin,reward_item,item_count,desc
+1,100,none,0,签到起始
+2,120,none,0,
+3,150,revive_ticket,1,复活券
+4,150,none,0,
+5,200,none,0,
+6,200,double_coin_ticket,1,双倍金币券
+7,300,skin_trial_ticket,1,皮肤试用券 24h

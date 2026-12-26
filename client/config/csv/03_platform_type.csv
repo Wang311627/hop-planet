@@ -1,0 +1,7 @@
+﻿type_id,name,width_mul,param_a,param_b,param_c,score_bonus,coin_bonus,spawn_from_layer,mvp_enabled,color_hint,desc
+normal,普通平台,1.0,0,0,0,0,0,1,1,主题色,静止 基准宽度
+narrow,窄平台,0.55,0,0,0,5,2,8,1,主题色偏亮,宽度 55% 落点容错减半
+fragile,易碎平台,1.0,800,300,0,15,8,18,1,主题色带裂纹,param_a 碎裂延迟ms param_b 抖动预告ms
+milestone,里程碑平台,1.2,0,0,0,50,30,5,1,#FFD75F 金色,每 5 层强制生成 金色描边 喘息点
+moving,移动平台,0.8,120,2.4,0,10,5,15,0,主题色描边,[V1.1] param_a 往返半径 param_b 周期
+bounce,弹性平台,1.0,1.4,0,0,20,10,30,0,主题色高光,[V1.1] param_a 距离系数

@@ -1,0 +1,34 @@
+﻿event_name,event_desc,trigger_timing,params,level,note
+app_launch,启动,冷启动完成,scene|from_user|launch_count,P0,
+login_success,登录成功,换取 session 后,is_new_user|cost_ms,P0,
+home_show,首页曝光,首页首帧完成,coin|best_score|today_played,P0,v0.3 移除 rank_tier 首版无段位UI
+game_start,对局开始,进入对局,mode|seed|layer_start|attempt_index,P0,
+jump,一次跳跃,松手起跳瞬间,layer|charge_ms|platform_type|err_px|result|combo,P0,result: perfect/steady/risk/snap
+land_fail,落空,判定落空,layer|err_px|err_side|platform_type|charge_ms,P0,
+game_over,对局结束,结算面板弹出,mode|layer|score|perfect_max|combo_max|duration_ms|cause,P0,
+revive_offer,复活弹窗曝光,弹窗展示,layer|score|best_score|eligible|ticket_available,P0,
+revive_click,点击复活,点击复活按钮,layer|score|cost_type,P0,
+revive_result,复活结果,广告回调或券消耗完成,success|cost_type|layer|ticket_used_today,P0,
+ad_request,广告请求,调用广告 API,placement|ad_type,P0,
+ad_load_fail,广告拉取失败,onError,placement|err_code|err_msg,P0,
+ad_show,广告展示,onShow,placement|ad_type,P0,
+ad_complete,激励视频看完,onClose 且 isEnded,placement|reward_type,P0,
+ad_close_early,中途关闭,onClose 未看完,placement|progress,P0,
+interstitial_show,插屏展示,插屏 onShow,placement|games_since_last,P0,
+share_click,点击分享,点击分享按钮,channel|layer|score|mode,P0,
+share_result,分享回调,分享成功或失败,channel|success,P1,
+daily_enter,进入每日挑战,点击挑战入口,attempt_used|best_today|seed,P0,
+daily_attempt_used,消耗挑战次数,开局扣次数,attempt_index|cost_type,P0,
+daily_rank_reward,每日榜发奖,次日结算下发奖励,seed|rank|coin|in_coin_cap,P0,v0.3 新增
+quest_complete,任务完成,目标达成,quest_id|reward_coin,P1,
+signin_claim,签到领取,点击领取,day|reward_coin|streak,P1,
+shop_open,打开商店,进入商店,tab|coin,P1,
+skin_unlock,皮肤解锁,购买或成就解锁,item_id|unlock_type|coin_cost,P1,
+skin_equip,切换皮肤,装备生效,item_id|type,P1,
+achievement_unlock,成就达成,成就条件触发,achievement_id|condition|reward_type|reward_value,P1,v0.3 新增
+coin_change,金币变动,任意金币结算,reason|delta|balance,P0,reason 含 daily_rank
+leaderboard_open,打开排行榜,进入排行榜,tab|my_rank|scope,P1,
+rank_up,段位提升,段位变化,from_rank|to_rank,P2,v0.3 只埋点不露UI V1.1 展示
+tutorial_step,新手引导步骤,每步完成,step|duration_ms,P0,
+session_end,会话结束,onHide 或退出,duration_ms|games|ads_watched,P0,
+perf_sample,性能采样,每 30s,fps|mem_mb|device,P1,

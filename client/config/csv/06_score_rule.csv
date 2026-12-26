@@ -1,0 +1,18 @@
+﻿rule_key,value,unit,desc
+SCORE_PER_LAYER,10,分,每通过一层底分
+PERFECT_SCORE_R,10,分,Perfect 奖励 = R x 当前倍率 1x=10 5x=50
+PERFECT_LAYER_TOTAL_1X,20,分,1x 时一次完美层合计 10+10
+PERFECT_LAYER_TOTAL_5X,60,分,5x 时一次完美层合计 10+50
+RISK_NO_PENALTY,1,bool,险 档仅视觉警示 不扣分不减速
+MILESTONE_SCORE,50,分,每 5 层里程碑额外分
+COIN_PER_LAYER,2,金币,每层金币
+COIN_PER_PERFECT,10,金币,每次 Perfect
+COIN_PER_GAME_CAP,400,金币,单局金币上限
+COIN_DAILY_CAP,1200,金币,每日金币上限 含排名奖励 不含广告奖励
+DAILY_RANK_REWARD_1,300,金币,每日挑战第 1 名
+DAILY_RANK_REWARD_2_10,200,金币,每日挑战 2-10 名
+DAILY_RANK_REWARD_11_50,150,金币,每日挑战 11-50 名
+DAILY_RANK_REWARD_51_100,100,金币,每日挑战 51-100 名
+DAILY_RANK_IN_COIN_CAP,1,bool,排名奖励计入每日 1200 上限
+SCORE_REVIVE_KEEP,1,bool,复活保留分数
+COMBO_RESET_ON_REVIVE,1,bool,复活后 Combo 归 1

@@ -1,0 +1,15 @@
+﻿item_id,name,type,unlock_type,price_or_condition,mvp_enabled,desc
+role_01,圆滚滚,role,default,0,1,初始角色 圆形
+role_02,方块君,role,coin,800,1,方形 落地方框震感
+role_03,豆丁,role,coin,1000,1,小一号 判定不变
+role_04,喵喵,role,coin,1500,1,猫耳 蓄力时压扁
+role_05,闪电,role,coin,900,0,[V1.1] 跳起带尾迹
+role_06,泡泡,role,coin,1000,0,[V1.1] 半透明 落地涟漪
+role_07,铁皮,role,coin,1100,0,[V1.1] 金属质感 落地火花
+role_08,星尘,role,coin,1200,0,[V1.1] 粒子拖尾
+theme_01,苔原主题,theme,default,0,1,默认主题 程序化调色 不占美术资源
+theme_02,熔岩主题,theme,achievement,20,1,历史最高 20 层解锁
+theme_03,深海主题,theme,achievement,40,1,历史最高 40 层解锁
+theme_04,虚空主题,theme,achievement,60,1,历史最高 60 层解锁
+theme_05,霓虹主题,theme,achievement,70,0,[V1.1] 历史最高 70 层解锁
+theme_06,冰晶主题,theme,achievement,80,0,[V1.1] 历史最高 80 层解锁
