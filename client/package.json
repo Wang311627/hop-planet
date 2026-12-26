@@ -1,9 +1,9 @@
 {
   "name": "hop-planet-client",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "跳跳星球正式客户端（W2 工程骨架）",
+  "description": "跳跳星球正式客户端（W3 玩法闭环）",
   "scripts": {
     "config": "node tools/build-configs.mjs",
     "dev": "npm run config && vite --host 0.0.0.0 --port 5173",

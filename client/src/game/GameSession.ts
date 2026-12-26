@@ -26,6 +26,8 @@ export interface RunResult {
   durationMs: number;
   cause: GameOverCause;
   seed: number;
+  /** 本局是否用过复活（W3 复活门槛） */
+  revived: boolean;
 }
 
 export interface SessionHooks {
@@ -35,7 +37,10 @@ export interface SessionHooks {
   onDeadzone?: () => void;
   onPlanetChange?: (planet: PlanetInfo) => void;
   onFragile?: (layer: Layer) => void;
+  /** 没来得及从易碎平台起跳（W3 埋点 A11 的触发点） */
+  onFragileTimeout?: (layer: Layer) => void;
   onGameOver?: (result: RunResult) => void;
+  onRevive?: () => void;
 }
 
 interface JumpState {
@@ -59,6 +64,9 @@ export class GameSession {
   phase: GamePhase = 'READY';
   paused = false;
   seed = 0;
+
+  /** 本局已复活次数（每局上限 REVIVE_PER_GAME） */
+  reviveCount = 0;
 
   playerXQ = 0;
   playerYQ = 0;
@@ -99,6 +107,7 @@ export class GameSession {
     this.runMs = 0;
     this.result = null;
     this.paused = false;
+    this.reviveCount = 0;
     const start = this.gen.getLayer(1)!;
     this.playerXQ = start.xQ;
     this.playerYQ = start.yQ;
@@ -165,6 +174,33 @@ export class GameSession {
     this.paused = false;
   }
 
+  /** 复活资格（每局上限取 REVIVE_PER_GAME；分数门槛在 core/revive.ts） */
+  canRevive(): boolean {
+    return this.phase === 'GAMEOVER' && this.reviveCount < this.tables.num('REVIVE_PER_GAME');
+  }
+
+  /**
+   * 复活：原地回到失败平台，分数/层数/金币保留，连击归 1（§4.6）。
+   * 清空易碎计时与跳跃中间态，避免复活后 1 帧内再次判死。
+   */
+  revive(): boolean {
+    if (!this.canRevive()) return false;
+    this.reviveCount += 1;
+    const layer = this.currentLayer;
+    this.playerXQ = layer.xQ;
+    this.playerYQ = layer.yQ;
+    this.jump = null;
+    this.fragileRemainMs = null;
+    this.fallElapsedMs = 0;
+    this.charge.reset();
+    this.score.onRevive(); // Combo 归 1，不是归 0
+    this.result = null;
+    this.paused = false;
+    this.phase = 'IDLE';
+    this.hooks.onRevive?.();
+    return true;
+  }
+
   /** 主循环推进（毫秒） */
   tick(dtMs: number): void {
     if (this.paused || this.phase === 'READY' || this.phase === 'GAMEOVER') return;
@@ -202,6 +238,7 @@ export class GameSession {
       this.fragileRemainMs -= dtMs;
       if (this.fragileRemainMs <= 0) {
         this.fragileRemainMs = null;
+        this.hooks.onFragileTimeout?.(this.currentLayer);
         this.beginFall('fragile_timeout', this.currentLayer.dirDeg);
       }
     }
@@ -325,6 +362,7 @@ export class GameSession {
       durationMs: Math.round(this.runMs),
       cause: this.fallCause,
       seed: this.seed,
+      revived: this.reviveCount > 0,
     };
     this.hooks.onGameOver?.(this.result);
   }

@@ -20,20 +20,16 @@ const TIER_LABEL: Record<string, string> = {
   MISS: '落空',
 };
 
-const TIER_COLOR: Record<string, string> = {
-  PERFECT: '#FFD75F',
-  SAFE: '#E8F4FF',
-  RISKY: '#FF8A6A',
-  SNAPPED: '#FFB886',
-  MISS: '#FF5C4A',
-};
-
 export interface HudCallbacks {
   onStart: () => void;
   onRestart: () => void;
   onPause: () => void;
   onResume: () => void;
   onHome: () => void;
+  /** 复活弹窗：看广告（Mock）/ 放弃 */
+  onRevive: () => void;
+  onReviveSkip: () => void;
+  onToggleSound: () => void;
 }
 
 function el<T extends HTMLElement>(id: string): T {
@@ -59,6 +55,8 @@ export class Hud {
   private startOverlay = el('overlay-start');
   private pauseOverlay = el('overlay-pause');
   private resultOverlay = el('overlay-result');
+  private reviveOverlay = el('overlay-revive');
+  private soundBtn = el('btn-sound');
 
   private dots: HTMLElement[] = [];
   private tipTimer = 0;
@@ -82,6 +80,9 @@ export class Hud {
     el('btn-home').addEventListener('click', () => this.cb.onHome());
     el('btn-again').addEventListener('click', () => this.cb.onRestart());
     el('btn-result-home').addEventListener('click', () => this.cb.onHome());
+    el('btn-revive').addEventListener('click', () => this.cb.onRevive());
+    el('btn-revive-skip').addEventListener('click', () => this.cb.onReviveSkip());
+    this.soundBtn.addEventListener('click', () => this.cb.onToggleSound());
   }
 
   toggleDebug(): void {
@@ -108,6 +109,28 @@ export class Hud {
     this.pauseOverlay.classList.add('hidden');
   }
 
+  /** 复活弹窗（W3 门槛：分数 ≥ 个人最高 80%，由 core/revive 判定） */
+  showRevive(score: number, layers: number, best: number): void {
+    el('revive-score').textContent = String(score);
+    el('revive-layer').textContent = String(layers);
+    el('revive-best').textContent = String(best);
+    this.reviveOverlay.classList.remove('hidden');
+  }
+
+  setReviveCountdown(seconds: number): void {
+    el('revive-count').textContent = `${Math.max(0, seconds)}s 后自动放弃`;
+  }
+
+  hideRevive(): void {
+    this.reviveOverlay.classList.add('hidden');
+  }
+
+  setSoundOn(on: boolean): void {
+    this.soundBtn.textContent = on ? '♪' : '×';
+    this.soundBtn.classList.toggle('muted', !on);
+    this.soundBtn.setAttribute('aria-label', on ? '音效已开' : '音效已关');
+  }
+
   showResult(result: RunResult, best: number, isNewBest: boolean): void {
     el('result-score').textContent = String(result.score);
     el('result-layers').textContent = String(result.layers);
@@ -118,6 +141,7 @@ export class Hud {
     el('result-best').textContent = isNewBest ? '新纪录！' : `最高 ${best}`;
     el('result-cause').textContent =
       result.cause === 'fragile_timeout' ? '易碎平台没来得及起跳' : '跳空了';
+    el('result-note').textContent = result.revived ? '本局已使用 1 次复活（连击已归 1）' : '';
     this.resultOverlay.classList.remove('hidden');
   }
 
@@ -128,8 +152,7 @@ export class Hud {
   flashJudge(res: JudgeOutput, layer: Layer): void {
     this.lastJudge = { tier: res.type, errQ: res.errQ };
     this.tipEl.textContent = TIER_LABEL[res.type] ?? res.type;
-    this.tipEl.style.color = TIER_COLOR[res.type] ?? '#fff';
-    this.tipEl.classList.remove('show');
+    this.tipEl.className = `judge-tip tier-${res.type.toLowerCase()}`;
     void this.tipEl.offsetWidth; // 重启动画
     this.tipEl.classList.add('show');
     window.clearTimeout(this.tipTimer);

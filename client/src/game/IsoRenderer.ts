@@ -9,7 +9,8 @@
  * 平台按"圆盘"绘制：判定半宽 = 半径，因此视觉与判定天然一致（dis 越大越宽）。
  */
 
-import type { Layer, PlanetInfo } from '../core/types';
+import type { JudgeType, Layer, PlanetInfo } from '../core/types';
+import { UNIT_MICRO, unitQ } from '../core/tables';
 import { mulberry32 } from '../core/rng';
 import { CameraRig } from './CameraRig';
 import type { GameSession } from './GameSession';
@@ -32,6 +33,17 @@ interface Star {
   y: number;
   r: number;
   a: number;
+}
+
+/** 4 档判定的即时反馈（每种档位视觉不同，W3 验收） */
+interface JudgeFx {
+  type: JudgeType;
+  xQ: number;
+  yQ: number;
+  errQ: number;
+  dirDeg: number;
+  ageMs: number;
+  lifeMs: number;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -60,6 +72,12 @@ export class IsoRenderer {
   private scale = 0.5;
   private stars: Star[] = [];
   private rings: Ring[] = [];
+  private fx: JudgeFx[] = [];
+  /** 险档全屏红闪剩余时间 */
+  private riskFlashMs = 0;
+  /** 吸附后的角色抖动剩余时间（"被吸回"必须有可感知的位移） */
+  private snapWobbleMs = 0;
+  private static readonly SNAP_WOBBLE_MS = 280;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -92,6 +110,19 @@ export class IsoRenderer {
     this.rings.push({ xQ, yQ, ageMs: 0, lifeMs, color, maxR });
   }
 
+  /**
+   * 4 档判定的独立视觉：
+   *  PERFECT 金色星芒 + 双环；SAFE 白色小环；RISKY 红色边缘闪；SNAPPED 橙色磁吸环 + 角色抖动。
+   * 吸附抖动通过 snapWobbleMs 驱动角色位移，与相机震动叠加，保证"被吸回"可感知。
+   */
+  addJudgeFx(type: JudgeType, xQ: number, yQ: number, errQ: number, dirDeg: number): void {
+    const lifeMs = type === 'PERFECT' ? 640 : type === 'SNAPPED' ? 460 : 320;
+    this.fx.push({ type, xQ, yQ, errQ, dirDeg, ageMs: 0, lifeMs });
+    if (this.fx.length > 8) this.fx.shift();
+    if (type === 'RISKY') this.riskFlashMs = 240;
+    if (type === 'SNAPPED') this.snapWobbleMs = IsoRenderer.SNAP_WOBBLE_MS;
+  }
+
   private project(xQ: number, yQ: number, camera: CameraRig): { x: number; y: number } {
     const px = (xQ - camera.xQ) / 1000;
     const py = (yQ - camera.yQ) / 1000;
@@ -108,6 +139,8 @@ export class IsoRenderer {
     this.drawPlatforms(session, camera);
     this.drawPlayer(session, camera, dtMs);
     this.drawRings(camera, dtMs);
+    this.drawJudgeFx(camera, dtMs);
+    this.drawRiskFlash(dtMs);
   }
 
   private drawBackground(planet: PlanetInfo, camera: CameraRig): void {
@@ -150,6 +183,16 @@ export class IsoRenderer {
       const pos = this.project(layer.xQ, layer.yQ, camera);
       const r = (layer.widthQ / 2000) * this.scale;
       if (r <= 0.5) continue;
+
+      // 易碎平台：站立期间持续抖动，最后 300ms 预警加剧（param_b = 300）
+      if (i === session.layerIndex && layer.type === 'fragile' && session.pendingFragileMs !== null) {
+        const remain = session.pendingFragileMs;
+        const warnMs = this.tables.platformType('fragile').paramB || 300;
+        const urgency = remain <= warnMs ? 1 - remain / warnMs : 0;
+        const now = performance.now();
+        pos.x += Math.sin(now * 0.07) * (0.8 + urgency * 3.2) * this.scale * 1.6;
+        pos.y += Math.cos(now * 0.09) * (0.4 + urgency * 1.4) * this.scale;
+      }
       const isCurrent = i === session.layerIndex;
       const isNext = i === session.layerIndex + 1;
       const past = i < session.layerIndex;
@@ -218,6 +261,18 @@ export class IsoRenderer {
         ctx.stroke();
       }
 
+      // 易碎倒计时环：剩余时间越少越红、越急促
+      if (i === session.layerIndex && layer.type === 'fragile' && session.pendingFragileMs !== null) {
+        const delay = this.tables.platformType('fragile').paramA || this.tables.num('FRAGILE_DELAY_MS');
+        const p = Math.max(0, Math.min(1, session.pendingFragileMs / delay));
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = `rgba(255,92,74,${0.5 + 0.4 * Math.sin(performance.now() / 90)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y, r * 1.08, r * 0.54, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
+        ctx.stroke();
+      }
+
       // 里程碑层号标签
       if (layer.type === 'milestone') {
         ctx.globalAlpha = alpha * 0.95;
@@ -237,6 +292,15 @@ export class IsoRenderer {
     const progress = session.jumpProgress;
     const lift = progress >= 0 ? 4 * ARC_HEIGHT * progress * (1 - progress) : 0;
     const pos = { x: base.x, y: base.y - lift * this.scale * ISO_Y };
+
+    // 吸附抖动：衰减振荡 + 轻微上跳，让"被吸回平台"看得见
+    if (this.snapWobbleMs > 0) {
+      this.snapWobbleMs = Math.max(0, this.snapWobbleMs - dtMs);
+      const t = this.snapWobbleMs / IsoRenderer.SNAP_WOBBLE_MS;
+      const amp = 7 * this.scale * t;
+      pos.x += Math.sin((1 - t) * Math.PI * 6) * amp;
+      pos.y -= Math.abs(Math.sin((1 - t) * Math.PI * 3)) * amp * 0.28;
+    }
 
     // 地面影子
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -294,6 +358,95 @@ export class IsoRenderer {
     }
 
     void dtMs;
+  }
+
+  /** 4 档判定的即时视觉（与 HUD 文案、音效、震屏一起构成"每档可区分"） */
+  private drawJudgeFx(camera: CameraRig, dtMs: number): void {
+    const ctx = this.ctx;
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      f.ageMs += dtMs;
+      if (f.ageMs >= f.lifeMs) {
+        this.fx.splice(i, 1);
+        continue;
+      }
+      const t = f.ageMs / f.lifeMs;
+      const fade = 1 - t;
+      const pos = this.project(f.xQ, f.yQ, camera);
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      if (f.type === 'PERFECT') {
+        // 金色星芒：8 条长短交替的光芒 + 外扩双环
+        const radius = (24 + 82 * t) * this.scale;
+        ctx.strokeStyle = '#FFD75F';
+        ctx.lineWidth = 3 * fade + 0.8;
+        for (let k = 0; k < 8; k++) {
+          const a = (Math.PI * 2 * k) / 8 + t * 0.5;
+          const inner = radius * 0.38;
+          const outer = radius * (k % 2 === 0 ? 1 : 0.7);
+          ctx.beginPath();
+          ctx.moveTo(pos.x + Math.cos(a) * inner, pos.y + Math.sin(a) * inner * 0.48);
+          ctx.lineTo(pos.x + Math.cos(a) * outer, pos.y + Math.sin(a) * outer * 0.48);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255,215,95,0.9)';
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y, radius * 0.92, radius * 0.46, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (f.type === 'SAFE') {
+        ctx.strokeStyle = 'rgba(232,244,255,0.9)';
+        ctx.lineWidth = 2;
+        const r = (12 + 30 * t) * this.scale;
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y, r, r * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (f.type === 'RISKY' || f.type === 'SNAPPED') {
+        const risky = f.type === 'RISKY';
+        ctx.strokeStyle = risky ? 'rgba(255,92,74,0.95)' : 'rgba(255,184,134,0.95)';
+        ctx.lineWidth = 2.6;
+        const r = (16 + (risky ? 34 : 52) * t) * this.scale;
+        ctx.setLineDash(risky ? [] : [6, 5]);
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y, r, r * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // 吸附：从原始落点拉一条虚线回平台，表现"被吸回"的方向与距离
+        if (!risky) {
+          const u = unitQ(f.dirDeg);
+          const landQ = {
+            xQ: f.xQ + Math.round((f.errQ * u.x) / UNIT_MICRO),
+            yQ: f.yQ + Math.round((f.errQ * u.y) / UNIT_MICRO),
+          };
+          const from = this.project(landQ.xQ, landQ.yQ, camera);
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = 'rgba(255,184,134,0.75)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(from.x, from.y);
+          ctx.lineTo(pos.x, pos.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** 险档：全屏红色边缘闪（与危险近在咫尺的体感） */
+  private drawRiskFlash(dtMs: number): void {
+    if (this.riskFlashMs <= 0) return;
+    this.riskFlashMs = Math.max(0, this.riskFlashMs - dtMs);
+    const t = this.riskFlashMs / 240;
+    const ctx = this.ctx;
+    const cx = this.w / 2;
+    const cy = this.h / 2;
+    const inner = Math.min(this.w, this.h) * 0.26;
+    const outer = Math.max(this.w, this.h) * 0.64;
+    const g = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
+    g.addColorStop(0, 'rgba(255,60,40,0)');
+    g.addColorStop(1, `rgba(255,60,40,${0.38 * t})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, this.w, this.h);
   }
 
   private drawRings(camera: CameraRig, dtMs: number): void {
