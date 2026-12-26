@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#080b16" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%236fe0c4'/%3E%3Ccircle cx='11' cy='13' r='2' fill='%2312324a'/%3E%3Ccircle cx='21' cy='13' r='2' fill='%2312324a'/%3E%3C/svg%3E" />
+<title>跳跳星球 · W1 手感原型</title>
+<link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+
+  <!-- 对局 HUD -->
+  <div id="hud" class="overlay hidden">
+    <div class="hud-left">
+      <div class="score-line"><span id="hud-score">0</span><span class="score-unit">分</span></div>
+      <div class="hud-sub">
+        <span>第 <b id="hud-layer">1</b> 层</span>
+        <span class="dot">·</span>
+        <span id="hud-planet">苔原星</span>
+        <span class="seed mono" id="hud-seed"></span>
+      </div>
+    </div>
+    <div class="hud-right">
+      <div class="combo-badge" id="hud-combo">×1.0</div>
+      <div class="hud-sub right"><span id="hud-perfect">Perfect 0</span></div>
+    </div>
+  </div>
+
+  <!-- 蓄力条 -->
+  <div id="charge-wrap" class="overlay hidden">
+    <div class="charge-meta">
+      <span id="charge-label">按住蓄力</span>
+      <span id="charge-val" class="mono">0%</span>
+    </div>
+    <div class="charge-track">
+      <div class="charge-perfect" id="charge-perfect"></div>
+      <div class="charge-fill" id="charge-fill"></div>
+      <div class="charge-ticks"></div>
+    </div>
+  </div>
+
+  <!-- 判定调试器 -->
+  <pre id="debug" class="overlay hidden"></pre>
+
+  <!-- 首页 -->
+  <section id="start" class="screen">
+    <header class="brand">
+      <div class="logo-dot"></div>
+      <h1>跳跳星球</h1>
+      <p class="ver">W1 手感原型 · 参数对齐 design v0.4 / config</p>
+    </header>
+
+    <div class="card">
+      <p><b>单指按住蓄力，松手起跳。</b>按得越久跳得越远，滞空恒为 700ms。</p>
+      <p class="muted">Perfect 连击最高 5.0 倍率；易碎平台落地后 800ms 内必须离开；窄平台只有普通宽度 55%。</p>
+      <ul class="keyhints">
+        <li><kbd>按住</kbd> 鼠标 / 手指 / 空格 蓄力</li>
+        <li><kbd>松手</kbd> 起跳（&lt;30ms 视为误触）</li>
+      </ul>
+    </div>
+
+    <div class="seed-box">
+      <div class="seed-title">每日种子 · Asia/Shanghai</div>
+      <div class="mono" id="seed-line">--</div>
+    </div>
+
+    <div class="btns">
+      <button id="btn-daily" class="primary">今日挑战（同种子）</button>
+      <button id="btn-endless">无尽模式</button>
+      <button id="btn-panel" class="ghost">参数面板 / 判定调试</button>
+    </div>
+
+    <div class="best mono" id="best-line"></div>
+    <div class="foot">原型仅用于手感定标，不含美术 / 广告 / 排行榜 / 服务端</div>
+  </section>
+
+  <!-- 结算 -->
+  <section id="result" class="screen hidden">
+    <div class="result-card">
+      <div class="res-cause" id="res-cause">跳空坠落</div>
+      <div class="res-score" id="res-score">0</div>
+      <div class="res-score-label">本局得分</div>
+      <div class="res-grid">
+        <div><span>层数</span><b id="res-layer">0</b></div>
+        <div><span>Perfect</span><b id="res-perfect">0</b></div>
+        <div><span>最高连击</span><b id="res-combo">0</b></div>
+        <div><span>金币</span><b id="res-coin">0</b></div>
+      </div>
+      <div class="res-best mono" id="res-best"></div>
+      <div class="btns">
+        <button id="btn-again" class="primary">再来一局</button>
+        <button id="btn-home">返回首页</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 参数面板 -->
+  <aside id="panel" class="panel">
+    <header class="panel-head">
+      <div>
+        <h2>参数面板</h2>
+        <p class="panel-sub">默认值对齐 config 配置表，修改即时生效</p>
+      </div>
+      <button id="panel-close" class="icon-btn" aria-label="关闭">×</button>
+    </header>
+    <div id="panel-body" class="panel-body"></div>
+    <footer class="panel-foot">
+      <button id="panel-reset" class="ghost">恢复默认</button>
+      <button id="panel-restart" class="primary">应用并重开</button>
+    </footer>
+  </aside>
+  <div id="panel-mask" class="mask hidden"></div>
+
+  <button id="panel-fab" class="fab hidden">参数</button>
+  <div id="toast" class="toast hidden"></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "hop-planet-w1-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "跳跳星球 W1 手感原型（纯 Canvas 2D，无构建步骤）"
+}
