@@ -128,6 +128,54 @@ export class Renderer {
     this._drawPlayer(game);
     this._drawParticles();
     ctx.restore();
+
+    this._drawMilestone(game, now);
+  }
+
+  /** 连击里程碑高光：大字弹字 + 短暂白闪（规划 §4.2） */
+  _drawMilestone(game, now) {
+    const m = game.milestone;
+    if (!m) return;
+    const dt = now - m.at;
+    if (dt > 1150) return;
+    const ctx = this.ctx;
+
+    // 白闪（只用 120ms，避免影响读数）
+    if (dt < 130) {
+      ctx.save();
+      ctx.globalAlpha = 0.22 * (1 - dt / 130);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, this.w, this.h);
+      ctx.restore();
+    }
+
+    const t = dt / 1150;
+    const alpha = t < 0.12 ? t / 0.12 : 1 - Math.max(0, (t - 0.5) / 0.5);
+    const pop = 1 + 0.4 * Math.exp(-dt / 150);
+    const rise = -18 * Math.min(1, dt / 400);
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.translate(this.w / 2, this.h * 0.3 + rise);
+    ctx.scale(pop, pop);
+    ctx.textAlign = 'center';
+
+    const size = Math.round(56 * Math.max(0.85, this.scale));
+    ctx.font = `800 ${size}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    const grad = ctx.createLinearGradient(0, -size, 0, size * 0.4);
+    grad.addColorStop(0, '#FFF6D0');
+    grad.addColorStop(0.55, '#FFD75F');
+    grad.addColorStop(1, '#FF7A3A');
+    ctx.fillStyle = grad;
+    ctx.shadowColor = 'rgba(255, 190, 80, .65)';
+    ctx.shadowBlur = 26;
+    ctx.fillText(`${m.combo} COMBO`, 0, 0);
+    ctx.shadowBlur = 0;
+
+    ctx.font = `700 ${Math.round(26 * Math.max(0.85, this.scale))}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.fillText(`倍率 ×${m.mult.toFixed(1)}`, 0, size * 0.78);
+    ctx.restore();
   }
 
   _drawBackground(theme) {

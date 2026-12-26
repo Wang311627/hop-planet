@@ -24,8 +24,10 @@
       </div>
     </div>
     <div class="hud-right">
+      <div class="hud-top"><button id="btn-pause" class="hud-pause" aria-label="暂停">❚❚</button></div>
       <div class="combo-badge" id="hud-combo">×1.0</div>
       <div class="hud-sub right"><span id="hud-perfect">Perfect 0</span></div>
+      <div class="hud-sub right next-milestone" id="hud-next-milestone"></div>
     </div>
   </div>
 
@@ -62,9 +64,25 @@
       </ul>
     </div>
 
-    <div class="seed-box">
-      <div class="seed-title">每日种子 · Asia/Shanghai</div>
-      <div class="mono" id="seed-line">--</div>
+    <div class="daily-card">
+      <div class="daily-head">
+        <span class="daily-title">今日星球</span>
+        <span class="daily-date mono" id="daily-date">--</span>
+      </div>
+      <div class="daily-row">
+        <div><span>今日最佳</span><b id="daily-best">0</b></div>
+        <div><span>剩余次数</span><b id="daily-left">3</b></div>
+        <div><span>明日种子</span><b class="mono" id="daily-countdown">--:--:--</b></div>
+      </div>
+      <div class="daily-seed mono" id="seed-line">--</div>
+    </div>
+
+    <div class="planets" id="planets"></div>
+
+    <div class="pills">
+      <button class="pill" id="pill-sfx">音效 开</button>
+      <button class="pill" id="pill-debug">判定调试 开</button>
+      <button class="pill" id="pill-assist">辅助线 开</button>
     </div>
 
     <div class="btns">
@@ -90,12 +108,41 @@
         <div><span>金币</span><b id="res-coin">0</b></div>
       </div>
       <div class="res-best mono" id="res-best"></div>
+      <div class="res-attr" id="res-attr"></div>
+      <div class="res-comfort" id="res-comfort"></div>
+      <div class="res-next" id="res-next"></div>
       <div class="btns">
         <button id="btn-again" class="primary">再来一局</button>
-        <button id="btn-home">返回首页</button>
+        <button id="btn-share">生成高光战绩卡</button>
+        <button id="btn-home" class="ghost">返回首页</button>
       </div>
     </div>
   </section>
+
+  <!-- 高光战绩卡 -->
+  <div id="card-layer" class="card-layer hidden">
+    <div class="card-wrap">
+      <canvas id="card-canvas" width="540" height="720"></canvas>
+      <div class="card-actions">
+        <button id="card-shuffle">换一句文案</button>
+        <button id="card-save" class="primary">保存图片</button>
+      </div>
+      <button id="card-close" class="card-close">关闭</button>
+    </div>
+  </div>
+
+  <!-- 暂停 -->
+  <div id="pause" class="screen hidden">
+    <div class="result-card narrow">
+      <div class="res-score-label">已暂停</div>
+      <div class="pause-sub" id="pause-sub">切到后台会自动暂停，随时回来继续</div>
+      <div class="btns">
+        <button id="pause-resume" class="primary">继续</button>
+        <button id="pause-restart">重开本局</button>
+        <button id="pause-quit" class="ghost">结束并结算</button>
+      </div>
+    </div>
+  </div>
 
   <!-- 参数面板 -->
   <aside id="panel" class="panel">
@@ -115,6 +162,10 @@
   <div id="panel-mask" class="mask hidden"></div>
 
   <button id="panel-fab" class="fab hidden">参数</button>
+  <div id="guide" class="guide hidden">
+    <div class="guide-finger">👇</div>
+    <div class="guide-text" id="guide-text">按住屏幕蓄力，松手起跳</div>
+  </div>
   <div id="toast" class="toast hidden"></div>
 </div>
 <script type="module" src="./src/main.js"></script>

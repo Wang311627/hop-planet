@@ -3,10 +3,12 @@
  * 所有数值都从 Game 的实时状态读取，不额外维护一份。
  */
 
-import { DEFAULTS, COMBO_TABLE } from './config.js';
+import { DEFAULTS, COMBO_TABLE, COMBO_MILESTONES } from './config.js';
 import { distanceAt, powerAt } from './charge.js';
 import { TIER_LABEL } from './judge.js';
 import { seedHex } from './rng.js';
+import { pickTitle, pickComfort, pickQuips, drawCard } from './card.js';
+import { Profile } from './profile.js';
 
 /** 参数面板 schema：key 与 DEFAULTS / 配置表同名 */
 const PANEL_SCHEMA = [
@@ -71,11 +73,18 @@ function alphaColor(hex, a) {
 }
 
 export class UI {
-  constructor({ cfg, onStart, onRestart, onHome }) {
+  constructor({ cfg, profile, audio, dateKey, onStart, onRestart, onHome, onPause, onResume, onPauseRestart, onPauseQuit }) {
     this.cfg = cfg;
+    this.profile = profile;
+    this.audio = audio;
+    this.dateKey = dateKey;
     this.onStart = onStart;
     this.onRestart = onRestart;
     this.onHome = onHome;
+    this.onPause = onPause;
+    this.onResume = onResume;
+    this.onPauseRestart = onPauseRestart;
+    this.onPauseQuit = onPauseQuit;
 
     const $ = (id) => document.getElementById(id);
     this.el = {
@@ -106,6 +115,37 @@ export class UI {
       seedLine: $('seed-line'),
       bestLine: $('best-line'),
 
+      dailyDate: $('daily-date'),
+      dailyBest: $('daily-best'),
+      dailyLeft: $('daily-left'),
+      dailyCountdown: $('daily-countdown'),
+      planets: $('planets'),
+      pillSfx: $('pill-sfx'),
+      pillDebug: $('pill-debug'),
+      pillAssist: $('pill-assist'),
+
+      btnPause: $('btn-pause'),
+      hudNext: $('hud-next-milestone'),
+      resAttr: $('res-attr'),
+      resComfort: $('res-comfort'),
+      resNext: $('res-next'),
+
+      cardLayer: $('card-layer'),
+      cardCanvas: $('card-canvas'),
+      btnShare: $('btn-share'),
+      cardShuffle: $('card-shuffle'),
+      cardSave: $('card-save'),
+      cardClose: $('card-close'),
+
+      pause: $('pause'),
+      pauseSub: $('pause-sub'),
+      pauseResume: $('pause-resume'),
+      pauseRestart: $('pause-restart'),
+      pauseQuit: $('pause-quit'),
+
+      guide: $('guide'),
+      guideText: $('guide-text'),
+
       panel: $('panel'),
       panelBody: $('panel-body'),
       panelMask: $('panel-mask'),
@@ -116,6 +156,10 @@ export class UI {
     this.rows = [];
     this.lastDebug = '';
     this.toastTimer = 0;
+    this.lastCountdown = '';
+    this.lastResult = null;
+    this.quips = [];
+    this.quipIdx = 0;
 
     this._buildPanel();
     this._bind();
@@ -135,6 +179,51 @@ export class UI {
       this.onRestart();
     });
     this.el.fab.addEventListener('click', () => this.openPanel());
+
+    // 首页开关：音效 / 判定调试 / 辅助线
+    this.el.pillSfx.addEventListener('click', () => {
+      this.cfg.SFX = !this.cfg.SFX;
+      if (this.profile) this.profile.sfx = this.cfg.SFX;
+      if (this.audio) this.audio.setEnabled(this.cfg.SFX);
+      this._renderPills();
+      if (this.cfg.SFX) this.audio?.tap();
+    });
+    this.el.pillDebug.addEventListener('click', () => {
+      this.cfg.DEBUG = !this.cfg.DEBUG;
+      this._renderPills();
+      this._applyVisibility();
+    });
+    this.el.pillAssist.addEventListener('click', () => {
+      this.cfg.ASSIST = !this.cfg.ASSIST;
+      this._renderPills();
+    });
+
+    // 暂停
+    this.el.btnPause.addEventListener('click', () => this.onPause && this.onPause());
+    this.el.pauseResume.addEventListener('click', () => {
+      this.hidePause();
+      this.onResume && this.onResume();
+    });
+    this.el.pauseRestart.addEventListener('click', () => {
+      this.hidePause();
+      this.onPauseRestart && this.onPauseRestart();
+    });
+    this.el.pauseQuit.addEventListener('click', () => {
+      this.hidePause();
+      this.onPauseQuit && this.onPauseQuit();
+    });
+
+    // 高光战绩卡
+    this.el.btnShare.addEventListener('click', () => this.openCard());
+    this.el.cardShuffle.addEventListener('click', () => {
+      if (!this.quips.length) return;
+      this.quipIdx = (this.quipIdx + 1) % this.quips.length;
+      this._drawCardNow();
+    });
+    this.el.cardSave.addEventListener('click', () => this.saveCard());
+    this.el.cardClose.addEventListener('click', () => {
+      this.el.cardLayer.classList.add('hidden');
+    });
   }
 
   /* ---------------- 参数面板 ---------------- */
@@ -287,7 +376,45 @@ export class UI {
   /* ---------------- 页面 ---------------- */
 
   setSeedPreview(seed, dateKey) {
-    this.el.seedLine.textContent = `${dateKey} · ALGO v${this.cfg.ALGO_VER} · seed ${seedHex(seed)}`;
+    this.seed = seed;
+    this.dateKey = dateKey;
+    this.el.seedLine.textContent = `seed ${seedHex(seed)} · ALGO v${this.cfg.ALGO_VER} · 00:00 换种子`;
+    this.el.dailyDate.textContent = dateKey;
+    this._renderHomeMeta();
+  }
+
+  /** 首页：今日星球卡 + 星球点亮 + 开关状态 */
+  _renderHomeMeta() {
+    if (!this.profile) return;
+    this.el.dailyBest.textContent = String(this.profile.bestDaily);
+    const left = this.profile.dailyLeft();
+    this.el.dailyLeft.textContent = left > 0 ? String(left) : '0（不限）';
+    this.el.dailyCountdown.textContent = Profile.countdownToNextDay();
+    this._renderPills();
+    this._renderPlanets();
+  }
+
+  _renderPills() {
+    const set = (el, on, label) => {
+      el.textContent = `${label} ${on ? '开' : '关'}`;
+      el.classList.toggle('on', on);
+    };
+    set(this.el.pillSfx, this.cfg.SFX, '音效');
+    set(this.el.pillDebug, this.cfg.DEBUG, '判定调试');
+    set(this.el.pillAssist, this.cfg.ASSIST, '辅助线');
+  }
+
+  _renderPlanets() {
+    if (!this.profile) return;
+    const list = this.profile.planets();
+    const reached = this.profile.bestLayers;
+    this.el.planets.innerHTML = list.map((p) => `
+      <div class="planet-chip${p.lit ? ' lit' : ''}" style="color:${p.lit ? p.color : ''}">
+        <span class="dot" style="${p.lit ? `background:${p.color}` : ''}"></span>
+        <span>${p.name.replace('星', '')}</span>
+        <span style="opacity:.7">${p.lit ? '已点亮' : `${p.from}层`}</span>
+      </div>`).join('');
+    this.el.planets.title = `最高到达第 ${reached} 层`;
   }
 
   showStart() {
@@ -297,8 +424,11 @@ export class UI {
     this.el.chargeWrap.classList.add('hidden');
     this.el.debug.classList.add('hidden');
     this.el.fab.classList.add('hidden');
+    this.el.guide.classList.add('hidden');
+    this.el.cardLayer.classList.add('hidden');
     this.closePanel();
     this._renderBestLine();
+    this._renderHomeMeta();
   }
 
   showPlaying(mode, seed) {
@@ -309,8 +439,17 @@ export class UI {
     this.el.seed.textContent = seedHex(seed);
     this.el.fab.classList.remove('hidden');
     this.el.debug.classList.toggle('hidden', !this.cfg.DEBUG);
+    this.el.pause.classList.add('hidden');
+    this.el.cardLayer.classList.add('hidden');
+    // 新手引导：未完成引导时，前 3 层给动作提示
+    this.el.guide.classList.toggle('hidden', !this._needGuide());
     this.closePanel();
     this.lastDebug = '';
+  }
+
+  /** 是否需要显示新手引导 */
+  _needGuide() {
+    return !!this.profile && !this.profile.data.guideDone;
   }
 
   showResult(r) {
@@ -318,11 +457,15 @@ export class UI {
     this.el.chargeWrap.classList.add('hidden');
     this.el.debug.classList.add('hidden');
     this.el.fab.classList.add('hidden');
+    this.el.guide.classList.add('hidden');
+    this.el.cardLayer.classList.add('hidden');
 
     const score = r.score;
     const prevBest = this._loadBest(r.mode);
     const isBest = score > prevBest;
     if (isBest) this._saveBest(r.mode, score);
+    if (this.profile) this.profile.record(r);
+    this.lastResult = { ...r, isBest };
 
     this.el.resCause.textContent = CAUSE_TEXT[r.cause] || '对局结束';
     this.el.resScore.textContent = String(score);
@@ -338,14 +481,115 @@ export class UI {
       ? `新纪录！${r.mode === 'daily' ? '今日挑战' : '无尽'}最高分 ${best}`
       : `${r.mode === 'daily' ? '今日挑战' : '无尽'}最高分 ${best}`;
 
+    // 失败归因（规划 §4.3）：先说清楚"为什么死"，再给鼓励
+    this.el.resAttr.innerHTML = this._attrText(r);
+    this.el.resComfort.textContent = pickComfort(r);
+    this.el.resNext.textContent = r.nextMilestone
+      ? `距下一个连击里程碑（${r.nextMilestone.next} 连）还差 ${r.nextMilestone.need} 个 Perfect`
+      : `已拿下最高里程碑 ${COMBO_MILESTONES[COMBO_MILESTONES.length - 1]} 连`;
+
     this.el.result.classList.remove('hidden');
     this._renderBestLine();
+    this._renderHomeMeta();
+
+    // 高光卡文案候选
+    this.quips = pickQuips(r, this.profile ? this.profile.bestLayers : 0);
+    this.quipIdx = 0;
+  }
+
+  /** 归因文案 */
+  _attrText(r) {
+    const m = r.missInfo;
+    if (!m) return '';
+    if (m.kind === 'fragile_timeout') {
+      const need = Math.round(m.nextGap || 0);
+      return `<span class="k">死因</span> 易碎平台碎裂 <b>${m.limitMs}ms</b> 内没起跳<br>`
+        + `<span class="k">下一跳</span> gap ${need}px，约需 ${Math.round(this._needMs(need))}ms 蓄力 + 150ms 反应`;
+    }
+    const sign = m.err >= 0 ? '+' : '';
+    const overTxt = m.overPx <= 0.5
+      ? '落点压在平台边缘外一点点'
+      : `落到平台外 <b>${m.overPx.toFixed(1)}px</b>`;
+    return `<span class="k">落点偏差</span> <b>${sign}${m.err.toFixed(1)}px</b>（平台半宽 ${m.hw.toFixed(0)}px）<br>`
+      + `<span class="k">判定</span> ${overTxt} · 本跳蓄力 <b>${Math.round(m.tUsed)}ms</b>`;
+  }
+
+  _needMs(gapPx) {
+    // 粗略反解：用当前模型估算蓄力时长（仅用于文案，不参与判定）
+    const seconds = this.cfg.T_AIR_MS / 1000;
+    const vNeed = gapPx / seconds;
+    const p = Math.max(0, Math.min(1, (vNeed - this.cfg.VX_MIN) / (this.cfg.VX_MAX - this.cfg.VX_MIN)));
+    return this.cfg.T_MAX_CHARGE_MS * Math.pow(p, 1 / this.cfg.CHARGE_CURVE_EXP);
+  }
+
+  /* ---------------- 暂停 ---------------- */
+
+  showPause(show) {
+    this.el.pause.classList.toggle('hidden', !show);
+    this.el.fab.classList.toggle('hidden', show);
+    if (show) this.el.guide.classList.add('hidden');
+    if (show) {
+      const g = this._game;
+      if (g) {
+        this.el.pauseSub.textContent = `第 ${g.layers} 层 · ${g.score} 分 · 切后台会自动暂停`;
+      }
+    }
+  }
+
+  hidePause() {
+    this.el.pause.classList.add('hidden');
+    if (this._game) this.el.fab.classList.remove('hidden');
+  }
+
+  /* ---------------- 高光战绩卡 ---------------- */
+
+  openCard() {
+    const r = this.lastResult;
+    if (!r) return;
+    this.el.cardLayer.classList.remove('hidden');
+    this._drawCardNow();
+    if (this.audio) this.audio.tap();
+  }
+
+  _drawCardNow() {
+    const r = this.lastResult;
+    if (!r) return;
+    drawCard(this.el.cardCanvas, {
+      score: r.score,
+      layers: r.layers,
+      perfects: r.perfects,
+      combo: r.combo,
+      maxMult: r.maxMult,
+      planetName: r.planetName || '苔原星',
+      theme: r.planetColor || '#3FBF8F',
+      modeLabel: r.mode === 'daily' ? '今日挑战' : '无尽模式',
+      dateKey: this.dateKey,
+      seedHex: seedHex(r.seed),
+      algoVer: this.cfg.ALGO_VER,
+      isBest: !!r.isBest,
+      quip: this.quips[this.quipIdx] || '每日同种子，同一天全服一张图',
+      title: pickTitle(r),
+    });
+  }
+
+  saveCard() {
+    try {
+      const url = this.el.cardCanvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hop-planet-${this.dateKey}-${this.lastResult?.score ?? 0}.png`;
+      a.click();
+      this.toast('战绩卡已保存为 PNG');
+    } catch (e) {
+      this.toast('保存失败，可长按图片另存');
+    }
   }
 
   /* ---------------- 每帧刷新 ---------------- */
 
   tick(game, now) {
     if (!game) return;
+    this._game = game;
 
     // 提示队列
     if (game.toasts.length) {
@@ -361,6 +605,35 @@ export class UI {
     this.el.layer.textContent = String(game.layers);
     this.el.planet.textContent = planet.name;
     this.el.perfect.textContent = `Perfect ${game.perfects}`;
+
+    // 距下一个连击里程碑（把"下一局目标"前置到对局内，规划 §4.2）
+    const nm = game.nextMilestone();
+    this.el.hudNext.textContent = nm ? `再 ${nm.need} 个 Perfect → ${nm.next} 连` : '';
+
+    // 新手引导：第 1-3 层给动作提示，首次 Perfect 后收起（规划 §4.1）
+    if (this._needGuide()) {
+      const show = game.layers <= 3 && game.state !== 'falling' && game.state !== 'over';
+      this.el.guide.classList.toggle('hidden', !show);
+      if (show) {
+        this.el.guideText.textContent = game.state === 'charging'
+          ? `蓄力 ${Math.round(game.chargeMs)}ms · 松手起跳`
+          : '按住屏幕蓄力，松手起跳';
+      }
+      if (game.perfects > 0) {
+        this.profile.markGuideDone();
+        this.el.guide.classList.add('hidden');
+        this.toast('Perfect！这就是完美落点');
+      }
+    } else {
+      this.el.guide.classList.add('hidden');
+    }
+
+    // 明日种子倒计时（1 秒粒度，避免每帧写 DOM）
+    const cd = Profile.countdownToNextDay();
+    if (cd !== this.lastCountdown) {
+      this.lastCountdown = cd;
+      this.el.dailyCountdown.textContent = cd;
+    }
 
     // 连击倍率
     const idx = Math.min(Math.max(game.combo, 1), COMBO_TABLE.length);

@@ -59,7 +59,15 @@ export const DEFAULTS = {
   PLANET_RULES: true,        // 星球特殊规则（深海滞空 ×1.25 / 冰晶打滑）
   DEBUG: true,               // 判定调试器
   ASSIST: true,              // 蓄力完美区刻度 + 地面落点辅助
+  SFX: true,                 // 程序化音效
+  HAPTIC: true,              // 震动（浏览器支持时）
 };
+
+/**
+ * 连击里程碑（喜爱度规划 §4.2：5/10/20/30/50 连给高光反馈）
+ * 只影响表现层（大字弹字 / 分级震屏 / 专属音效），不改判定与计分。
+ */
+export const COMBO_MILESTONES = [5, 10, 20, 30, 50];
 
 /**
  * 星球表（02_planet_config.csv）

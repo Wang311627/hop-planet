@@ -9,7 +9,7 @@
 
 import { clamp, powerAt, distanceAt, chargeForDistance, airtimeMsFor, arcPeak } from './charge.js';
 import { judgeTier, TIER } from './judge.js';
-import { COMBO_TABLE, PLATFORM_TYPES } from './config.js';
+import { COMBO_TABLE, COMBO_MILESTONES, PLATFORM_TYPES } from './config.js';
 
 export class Game {
   /**
@@ -59,7 +59,10 @@ export class Game {
     this.planetId = start.planet.id;
 
     this.fx = [];                 // 渲染层消费的特效事件
+    this.sfx = [];                // 音效/震动事件（main 循环消费）
     this.toasts = [];             // UI 消费的提示
+    this.milestone = null;        // 最近一次连击里程碑 { combo, mult, at }
+    this.missInfo = null;         // 失败归因（结算页用）
     this.shake = 0;
     this.startedAt = performance.now();
     this.resultShown = false;
@@ -148,6 +151,7 @@ export class Game {
       airtimeMul: mul,
     };
     this.state = 'airborne';
+    this.sfx.push({ type: 'jump' });
     this.fragile = null;   // 已经离开平台，碎裂计时不再约束
   }
 
@@ -229,10 +233,23 @@ export class Game {
     this.lastTier = tier;
 
     if (tier === TIER.MISS) {
+      // 失败归因：告诉玩家"差多少"而不是只说"你死了"（规划 §4.3）
+      const overPx = Math.abs(err) - hw - cfg.SNAP_TOL_PX;
+      this.missInfo = {
+        kind: 'miss',
+        err,
+        hw,
+        overPx: Math.max(0, overPx),
+        needPx: Math.max(0, overPx),
+        needMs: Math.max(0, Math.abs(err) - hw) / Math.max(1, j.D) * j.t,
+        tUsed: j.t,
+        gap: target.gap,
+      };
       this.state = 'falling';
       this.falling = { start: now };
       this.cause = 'miss';
       this.playerArc = 0;
+      this.sfx.push({ type: 'miss' });
       this.fx.push({ type: 'miss', x: this.playerPos.x, y: this.playerPos.y });
       return;
     }
@@ -249,7 +266,7 @@ export class Game {
     const prevPlanet = this.planetId;
     this.current = target.i;
     this.layers = target.i;
-    this._score(tier, target);
+    this._score(tier, target, now);
 
     // 落地表现事件
     const fxType = tier === TIER.PERFECT ? 'perfect'
@@ -279,7 +296,7 @@ export class Game {
     this.gen.ensure(this.current + 12);
   }
 
-  _score(tier, target) {
+  _score(tier, target, now) {
     const cfg = this.cfg;
     const tScore = PLATFORM_TYPES[target.type].score;
     const tCoin = PLATFORM_TYPES[target.type].coin;
@@ -293,12 +310,34 @@ export class Game {
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       this.perfects += 1;
       const idx = Math.min(this.combo, COMBO_TABLE.length); // 8 段封顶
-      const gain = Math.round(cfg.PERFECT_SCORE_R * COMBO_TABLE[idx - 1].mult);
+      const mult = COMBO_TABLE[idx - 1].mult;
+      const gain = Math.round(cfg.PERFECT_SCORE_R * mult);
       this.score += gain;
       this.coin += cfg.COIN_PER_PERFECT;
       this.lastGain += gain;
+      this.sfx.push({ type: 'perfect', combo: this.combo });
+
+      // 连击里程碑：只加表现层反馈，不改倍率与计分（规划 §4.2）
+      if (COMBO_MILESTONES.includes(this.combo)) {
+        this.milestone = { combo: this.combo, mult, at: now };
+        this.sfx.push({ type: 'milestone', combo: this.combo });
+        this.shake = 9;
+        this.fx.push({ type: 'milestone', x: target.x, y: target.y });
+      }
+    } else if (tier === TIER.RISKY) {
+      this.sfx.push({ type: 'risky' });
+    } else if (tier === TIER.SNAPPED) {
+      this.sfx.push({ type: 'snap' });
+    } else {
+      this.sfx.push({ type: 'safe' });
     }
     // 稳 / 险 / 吸附：连击不涨不断
+  }
+
+  /** 距下一个连击里程碑还差几个 Perfect（UI 用） */
+  nextMilestone() {
+    const next = COMBO_MILESTONES.find((m) => m > this.combo);
+    return next ? { next, need: next - this.combo } : null;
   }
 
   _breakFragile(now) {
@@ -309,7 +348,14 @@ export class Game {
     this.falling = { start: now };
     this.cause = 'fragile_timeout';
     this.playerArc = 0;
+    this.missInfo = {
+      kind: 'fragile_timeout',
+      layer: this.current,
+      limitMs: this.cfg.FRAGILE_DELAY_MS,
+      nextGap: this.gen.layers[this.current] ? this.gen.layers[this.current].gap : 0,
+    };
     this.toasts.push('易碎平台碎裂');
+    this.sfx.push({ type: 'break' });
     this.fx.push({ type: 'break', x: layer.x, y: layer.y });
   }
 
@@ -319,6 +365,7 @@ export class Game {
     this.coin = Math.min(this.coin, this.cfg.COIN_PER_GAME_CAP);
 
     const maxMultIdx = Math.min(this.maxCombo, COMBO_TABLE.length);
+    const planet = this.gen.layers[this.current - 1].planet;
     this.onOver({
       mode: this.mode,
       seed: this.seed,
@@ -330,6 +377,10 @@ export class Game {
       coin: this.coin,
       cause: this.cause,
       durationMs: Math.round(now - this.startedAt),
+      planetName: planet.name,
+      planetColor: planet.color,
+      missInfo: this.missInfo,
+      nextMilestone: this.nextMilestone(),
     });
   }
 
@@ -344,5 +395,20 @@ export class Game {
   /** 蓄力进度 p（0–1） */
   chargePower() {
     return powerAt(this.chargeMs, this.cfg);
+  }
+
+  /**
+   * 暂停恢复：把所有"绝对时间戳"整体平移，保证暂停期间不消耗
+   * 蓄力时长 / 滞空进度 / 易碎倒计时（规划 §3.2 断点续玩的最小实现）。
+   */
+  shiftTime(deltaMs) {
+    if (!deltaMs) return;
+    this.startedAt += deltaMs;
+    this.chargeStart += deltaMs;
+    this.lockUntil += deltaMs;
+    if (this.jump) this.jump.start += deltaMs;
+    if (this.falling) this.falling.start += deltaMs;
+    if (this.fragile) this.fragile.deadline += deltaMs;
+    if (this.milestone) this.milestone.at += deltaMs;
   }
 }
