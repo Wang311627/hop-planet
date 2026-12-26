@@ -41,6 +41,8 @@ export class Renderer {
     this.cam = { x: 0, y: 0 };
     this.camReady = false;
     this.particles = [];
+    this.rings = [];        // 落地冲击波
+    this.pops = [];         // 飘字（+分数 / 判定）
     this.time = 0;
     this.stars = Array.from({ length: 90 }, () => ({
       x: Math.random(),
@@ -116,6 +118,7 @@ export class Renderer {
     this._updateCamera(game, dt);
     this._consumeFx(game);
     this._updateParticles(dt);
+    this._updateRings(dt);
 
     ctx.save();
     if (game.shake > 0.2) {
@@ -125,8 +128,10 @@ export class Renderer {
     this._drawPathGuide(game);
     this._drawPlatforms(game, now);
     this._drawPerfectZone(game);
-    this._drawPlayer(game);
+    this._drawRings();
+    this._drawPlayer(game, now);
     this._drawParticles();
+    this._drawPops();
     ctx.restore();
 
     this._drawMilestone(game, now);
@@ -208,14 +213,87 @@ export class Renderer {
     if (!game.fx.length) return;
     for (const f of game.fx) {
       const p = this.project(f.x, f.y);
-      if (f.type === 'perfect') this._burst(p.x, p.y - 10, TIER_COLOR.PERFECT, 22, 260);
-      else if (f.type === 'snap') this._burst(p.x, p.y, '#FFB886', 12, 160);
-      else if (f.type === 'risky') this._burst(p.x, p.y, '#FF8A6A', 10, 150);
-      else if (f.type === 'safe') this._burst(p.x, p.y, '#dff0ff', 6, 90);
-      else if (f.type === 'miss') this._burst(p.x, p.y, '#FF5C4A', 16, 200);
-      else if (f.type === 'break') this._burst(p.x, p.y, '#FFB04A', 26, 280);
+      if (f.type === 'perfect') {
+        this._burst(p.x, p.y - 10, TIER_COLOR.PERFECT, 26, 280);
+        this._ring(p.x, p.y, TIER_COLOR.PERFECT, 1.0, f.w);
+        this._pop(p.x, p.y - 30, `+${game.lastGain}`, TIER_COLOR.PERFECT);
+      } else if (f.type === 'milestone') {
+        this._burst(p.x, p.y - 10, '#FFD75F', 34, 340);
+        this._ring(p.x, p.y, '#FFD75F', 1.35, f.w);
+      } else if (f.type === 'snap') {
+        this._burst(p.x, p.y, '#FFB886', 12, 160);
+        this._ring(p.x, p.y, '#FFB886', 0.8, f.w);
+        this._pop(p.x, p.y - 20, '吸附', '#FFB886');
+      } else if (f.type === 'risky') {
+        this._burst(p.x, p.y, '#FF8A6A', 10, 150);
+        this._ring(p.x, p.y, '#FF8A6A', 0.7, f.w);
+      } else if (f.type === 'safe') {
+        this._burst(p.x, p.y, '#dff0ff', 6, 90);
+        this._ring(p.x, p.y, 'rgba(223,240,255,.75)', 0.6, f.w);
+      } else if (f.type === 'miss') {
+        this._burst(p.x, p.y, '#FF5C4A', 16, 200);
+      } else if (f.type === 'break') {
+        this._burst(p.x, p.y, '#FFB04A', 26, 280);
+        this._ring(p.x, p.y, '#FFB04A', 1.2);
+      }
     }
     game.fx.length = 0;
+  }
+
+  /** 落地冲击波：半径以平台宽度为基准，保证和平台同尺寸可读 */
+  _ring(x, y, color, scale, platformW = 240) {
+    const r0 = Math.max(10, (platformW * 0.18) * this.scale * scale);
+    const r1 = Math.max(40, (platformW * 0.62) * this.scale * scale);
+    this.rings.push({ x, y, color, r0, r1, life: 0.36, max: 0.36 });
+  }
+
+  /** 飘字 */
+  _pop(x, y, text, color) {
+    this.pops.push({ x, y, text, color, life: 0.8, max: 0.8 });
+  }
+
+  _updateRings(dt) {
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.life -= dt;
+      if (r.life <= 0) this.rings.splice(i, 1);
+    }
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const p = this.pops[i];
+      p.life -= dt;
+      if (p.life <= 0) this.pops.splice(i, 1);
+    }
+  }
+
+  _drawRings() {
+    const ctx = this.ctx;
+    for (const r of this.rings) {
+      const k = 1 - r.life / r.max;
+      const rad = r.r0 + (r.r1 - r.r0) * k;
+      ctx.globalAlpha = Math.max(0, 1 - k) * 0.85;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = Math.max(1.5, 4 * this.scale * (1 - k));
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, rad, rad * ISO, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  _drawPops() {
+    const ctx = this.ctx;
+    for (const p of this.pops) {
+      const k = 1 - p.life / p.max;
+      ctx.globalAlpha = Math.max(0, 1 - k * k);
+      ctx.fillStyle = p.color;
+      ctx.font = `800 ${Math.round(27 * this.scale)}px "PingFang SC",system-ui,sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0,0,0,.45)';
+      ctx.shadowBlur = 8;
+      ctx.fillText(p.text, p.x, p.y - 62 * this.scale * k);
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
   }
 
   _burst(x, y, color, count, speed) {
@@ -444,7 +522,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawPlayer(game) {
+  _drawPlayer(game, now) {
     const ctx = this.ctx;
     const p = this.playerScreen(game);
     const r = (game.cfg.CHAR_W / 2) * this.scale;
@@ -466,6 +544,15 @@ export class Renderer {
       const pw = game.chargePower();
       sx = 1 + 0.24 * pw;
       sy = 1 - 0.3 * pw;
+    }
+
+    // 落地挤压回弹：Perfect 更明显，让"踩准了"有身体反馈
+    const landDt = now - game.landAt;
+    if (landDt >= 0 && landDt < 200) {
+      const k = 1 - landDt / 200;
+      const amp = game.lastTier === 'PERFECT' ? 0.34 : 0.18;
+      sx *= 1 + amp * k;
+      sy *= 1 - amp * k;
     }
     if (falling) {
       ctx.globalAlpha = Math.max(0, 1 - (game.fallDrop / 700));

@@ -47,6 +47,7 @@ function start(m = mode) {
   renderer.reset(game);
   pressing = false;
   paused = false;
+  frozenAccum = 0;
   audio.stopCharge();
 
   const left = m === 'daily' ? profile.consumeDaily() : null;
@@ -133,7 +134,7 @@ function vibrate(pattern) {
 /* ---------------- 输入 ---------------- */
 
 function canPlay() {
-  return game && game.state !== 'over' && !paused;
+  return game && game.state !== 'over' && !paused && game.freezeMs <= 0;
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -199,15 +200,28 @@ document.addEventListener('visibilitychange', () => {
 /* ---------------- 主循环 ---------------- */
 
 let last = performance.now();
+let frozenAccum = 0;   // 顿帧期间累积的毫秒，解冻时整体平移时间轴（不改变物理与判定）
+
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (game && !paused) game.update(now, dt);
-  if (game && !paused) {
+
+  if (game && !paused && game.freezeMs > 0) {
+    // 顿帧：只冻结表现，不推进对局；累积时长留到解冻时一次性平移
+    const take = Math.min(game.freezeMs, dt * 1000);
+    game.freezeMs -= take;
+    frozenAccum += take;
+  } else if (game && !paused) {
+    if (frozenAccum > 0) {
+      game.shiftTime(frozenAccum);
+      frozenAccum = 0;
+    }
+    game.update(now, dt);
     drainSfx();
     if (game.state === 'charging') audio.updateCharge(game.chargePower());
     else audio.stopCharge();
   }
+
   renderer.render(game, now, paused ? 0 : dt);
   if (!paused) ui.tick(game, now);
   requestAnimationFrame(frame);

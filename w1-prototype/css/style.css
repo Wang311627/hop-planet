@@ -472,6 +472,27 @@ button.ghost { background: transparent; color: var(--muted); }
   border: 1px solid rgba(79, 195, 255, .28);
 }
 .next-milestone { font-size: 10.5px; color: #ffd75f; opacity: .85; min-height: 13px; }
+.target-line { font-size: 10.5px; color: #8fd6ff; min-height: 13px; }
+.target-line.beat { color: #7fe0a8; font-weight: 600; }
+
+/* 蓄力建议提示（新手期 / 首局引导） */
+.charge-hint {
+  height: 13px;
+  margin-bottom: 3px;
+  font-size: 10.5px;
+  color: #9fe1ff;
+  text-align: right;
+  letter-spacing: .3px;
+}
+.charge-hint.warn { color: #ffd75f; }
+
+.res-daily {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #8fd6ff;
+  min-height: 15px;
+}
+.res-daily.beat { color: #7fe0a8; font-weight: 600; }
 
 /* ---------- 结算：归因 / 鼓励 / 下一目标 ---------- */
 .res-attr {

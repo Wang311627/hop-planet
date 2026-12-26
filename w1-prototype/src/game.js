@@ -63,6 +63,8 @@ export class Game {
     this.toasts = [];             // UI 消费的提示
     this.milestone = null;        // 最近一次连击里程碑 { combo, mult, at }
     this.missInfo = null;         // 失败归因（结算页用）
+    this.freezeMs = 0;            // 剩余顿帧毫秒（主循环消费，冻结时不推进时间轴）
+    this.landAt = -1e9;           // 最近一次落地判定时刻（落地挤压/冲击波用）
     this.shake = 0;
     this.startedAt = performance.now();
     this.resultShown = false;
@@ -262,6 +264,7 @@ export class Game {
       y: target.y + Math.cos(rad) * ex,
     };
     this.playerArc = 0;
+    this.landAt = now;
 
     const prevPlanet = this.planetId;
     this.current = target.i;
@@ -272,7 +275,7 @@ export class Game {
     const fxType = tier === TIER.PERFECT ? 'perfect'
       : tier === TIER.SNAPPED ? 'snap'
       : tier === TIER.RISKY ? 'risky' : 'safe';
-    this.fx.push({ type: fxType, x: target.x, y: target.y, text: tier });
+    this.fx.push({ type: fxType, x: target.x, y: target.y, text: tier, w: target.width });
     if (tier === TIER.PERFECT) this.shake = 5;
 
     // 易碎计时从判定成功这一帧开始
@@ -316,12 +319,15 @@ export class Game {
       this.coin += cfg.COIN_PER_PERFECT;
       this.lastGain += gain;
       this.sfx.push({ type: 'perfect', combo: this.combo });
+      // 打击反馈：Perfect 顿帧 70ms（仅冻结表现，时间轴在解冻时整体平移）
+      this.freezeMs = 70;
 
       // 连击里程碑：只加表现层反馈，不改倍率与计分（规划 §4.2）
       if (COMBO_MILESTONES.includes(this.combo)) {
         this.milestone = { combo: this.combo, mult, at: now };
         this.sfx.push({ type: 'milestone', combo: this.combo });
         this.shake = 9;
+        this.freezeMs = 140;
         this.fx.push({ type: 'milestone', x: target.x, y: target.y });
       }
     } else if (tier === TIER.RISKY) {

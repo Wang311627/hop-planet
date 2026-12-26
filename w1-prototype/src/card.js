@@ -10,6 +10,8 @@
  * 原型阶段落为"下载 PNG"，可完整验证文案与排版。
  */
 
+import { PLANETS } from './config.js';
+
 const W = 1080;
 const H = 1440;
 
@@ -172,8 +174,18 @@ export function drawCard(canvas, data) {
     ctx.textAlign = 'left';
   });
 
+  // 距下一颗星球（把长线目标写进分享卡，规划 §4.4 / §4.6）
+  const nextP = PLANETS.find((p) => p.from > data.layers);
+  const nextTxt = nextP
+    ? `距 ${nextP.name} 还差 ${nextP.from - data.layers} 层 · 第 ${nextP.from} 层解锁`
+    : `已进入虚空循环区 · 当前第 ${data.layers} 层`;
+  const nextY = rowY + rows.length * rowH + 8;
+  ctx.font = `600 28px ${FONT}`;
+  ctx.fillStyle = 'rgba(143,214,255,.92)';
+  ctx.fillText(nextTxt, 72, nextY + 28);
+
   // 梗文案
-  const quipY = rowY + rows.length * rowH + 46;
+  const quipY = rowY + rows.length * rowH + 104;
   ctx.fillStyle = 'rgba(255,255,255,.9)';
   ctx.font = `600 44px ${FONT}`;
   const lines = wrap(ctx, data.quip, W - 144).slice(0, 3);
@@ -194,11 +206,11 @@ export function drawCard(canvas, data) {
 
   // 星球名水印（填补下半部留白，弱对比不抢信息）
   ctx.save();
-  ctx.globalAlpha = 0.07;
+  ctx.globalAlpha = 0.05;
   ctx.fillStyle = '#ffffff';
-  ctx.font = `800 150px ${FONT}`;
+  ctx.font = `800 140px ${FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText(data.planetName, W / 2, H - 300);
+  ctx.fillText(data.planetName, W / 2, H - 372);
   ctx.restore();
 
   // 底部：种子 + slogan

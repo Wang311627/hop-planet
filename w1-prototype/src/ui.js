@@ -126,6 +126,9 @@ export class UI {
 
       btnPause: $('btn-pause'),
       hudNext: $('hud-next-milestone'),
+      hudTarget: $('hud-target'),
+      chargeHint: $('charge-hint'),
+      resDaily: $('res-daily'),
       resAttr: $('res-attr'),
       resComfort: $('res-comfort'),
       resNext: $('res-next'),
@@ -464,6 +467,7 @@ export class UI {
     const prevBest = this._loadBest(r.mode);
     const isBest = score > prevBest;
     if (isBest) this._saveBest(r.mode, score);
+    const prevDailyBest = this.profile ? this.profile.bestDaily : 0;
     if (this.profile) this.profile.record(r);
     this.lastResult = { ...r, isBest };
 
@@ -487,6 +491,29 @@ export class UI {
     this.el.resNext.textContent = r.nextMilestone
       ? `距下一个连击里程碑（${r.nextMilestone.next} 连）还差 ${r.nextMilestone.need} 个 Perfect`
       : `已拿下最高里程碑 ${COMBO_MILESTONES[COMBO_MILESTONES.length - 1]} 连`;
+
+    // 每日挑战：结算给出"与今日最佳的关系"，并把再来一次做成主入口（规划 §4.4）
+    const again = document.getElementById('btn-again');
+    if (r.mode === 'daily' && this.profile) {
+      const best = this.profile.bestDaily;      // 已含本局
+      const prev = prevDailyBest;
+      const left = this.profile.dailyLeft();
+      if (prev > 0 && r.score > prev) {
+        this.el.resDaily.textContent = `超过之前的今日最佳 ${prev} 分，新的今日最佳 ${best} 分`;
+        this.el.resDaily.classList.add('beat');
+      } else if (prev > 0) {
+        this.el.resDaily.textContent = `距今日最佳还差 ${prev - r.score + 1} 分`;
+        this.el.resDaily.classList.remove('beat');
+      } else {
+        this.el.resDaily.textContent = '今天的第一个成绩，已记为今日最佳';
+        this.el.resDaily.classList.add('beat');
+      }
+      again.textContent = left > 0 ? `再来一次（今日剩余 ${left} 次）` : '再来一次（免费次数已用完）';
+    } else {
+      this.el.resDaily.textContent = '';
+      this.el.resDaily.classList.remove('beat');
+      again.textContent = '再来一局';
+    }
 
     this.el.result.classList.remove('hidden');
     this._renderBestLine();
@@ -609,6 +636,42 @@ export class UI {
     // 距下一个连击里程碑（把"下一局目标"前置到对局内，规划 §4.2）
     const nm = game.nextMilestone();
     this.el.hudNext.textContent = nm ? `再 ${nm.need} 个 Perfect → ${nm.next} 连` : '';
+
+    // 每日挑战：把"超过今日最佳"做成对局内可见目标（规划 §4.4）
+    if (game.mode === 'daily' && this.profile) {
+      const best = this.profile.bestDaily;
+      if (best <= 0) {
+        this.el.hudTarget.textContent = '今日最佳：等你创造';
+        this.el.hudTarget.classList.remove('beat');
+      } else if (game.score > best) {
+        this.el.hudTarget.textContent = `已超过今日最佳 +${game.score - best}`;
+        this.el.hudTarget.classList.add('beat');
+      } else {
+        this.el.hudTarget.textContent = `今日最佳 ${best} · 还差 ${best - game.score + 1} 分`;
+        this.el.hudTarget.classList.remove('beat');
+      }
+    } else {
+      this.el.hudTarget.textContent = '';
+      this.el.hudTarget.classList.remove('beat');
+    }
+
+    // 新手期（前三局）：直接给"建议松手毫秒"，降低首局学习成本（规划 §4.1）
+    const novice = !!this.profile && this.profile.data.runs < 3;
+    const aimNow = game.getAimInfo();
+    if (novice && aimNow && game.state !== 'airborne' && game.state !== 'falling') {
+      if (game.state === 'charging') {
+        const diff = Math.round(game.chargeMs - aimNow.tNeed);
+        this.el.chargeHint.textContent = diff >= 0
+          ? `已超出完美点 +${diff}ms`
+          : `再按 ${-diff}ms 到完美点`;
+        this.el.chargeHint.classList.toggle('warn', Math.abs(diff) > 120);
+      } else {
+        this.el.chargeHint.textContent = `建议松手 ≈ ${Math.round(aimNow.tNeed)}ms（完美 ±${Math.round(aimNow.tMax - aimNow.tMin)}ms 内）`;
+        this.el.chargeHint.classList.remove('warn');
+      }
+    } else {
+      this.el.chargeHint.textContent = '';
+    }
 
     // 新手引导：第 1-3 层给动作提示，首次 Perfect 后收起（规划 §4.1）
     if (this._needGuide()) {
