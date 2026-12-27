@@ -15,5 +15,12 @@
     "uglifyFileName": true,
     "checkInvalidKey": true
   },
-  "condition": {}
+  "condition": {},
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "src" },
+      { "type": "file", "value": "build-report.json" }
+    ],
+    "include": []
+  }
 }

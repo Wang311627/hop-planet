@@ -11,7 +11,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "minigame:build": "vite build --config vite.minigame.config.mjs"
+    "minigame:build": "vite build --config vite.minigame.config.mjs",
+    "minigame:typecheck": "tsc -p tsconfig.minigame.json"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

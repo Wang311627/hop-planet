@@ -1,25 +1,18 @@
 {
-  "generatedAt": "2026-12-27T07:28:24.398Z",
+  "generatedAt": "2026-12-27T08:08:01.300Z",
   "gateway": "pass",
-  "mainBytes": 142749,
+  "mainBytes": 149545,
   "subThemeBytes": 691,
   "openDataBytes": 3772,
+  "ui": "canvas",
   "files": [
     {
-      "path": "adapter/wx-canvas.js",
-      "bytes": 1453
-    },
-    {
       "path": "build-report.json",
-      "bytes": 1766
-    },
-    {
-      "path": "css/main.css",
-      "bytes": 13733
+      "bytes": 1999
     },
     {
       "path": "game.js",
-      "bytes": 1871
+      "bytes": 1808
     },
     {
       "path": "game.json",
@@ -27,7 +20,7 @@
     },
     {
       "path": "js/main.js",
-      "bytes": 123074
+      "bytes": 146721
     },
     {
       "path": "open-data-domain/game.js",
@@ -43,7 +36,27 @@
     },
     {
       "path": "project.config.json",
-      "bytes": 418
+      "bytes": 582
+    },
+    {
+      "path": "src/main.ts",
+      "bytes": 8098
+    },
+    {
+      "path": "src/platform.ts",
+      "bytes": 24687
+    },
+    {
+      "path": "src/ui/MiniView.ts",
+      "bytes": 40844
+    },
+    {
+      "path": "src/ui/kit.ts",
+      "bytes": 11571
+    },
+    {
+      "path": "src/ui/theme.ts",
+      "bytes": 1184
     },
     {
       "path": "sub_theme/manifest.json",
@@ -59,7 +72,7 @@
     "items": [
       {
         "name": "主包",
-        "bytes": 142749,
+        "bytes": 149545,
         "limit": 3355443,
         "target": 2694840,
         "ok": true
@@ -74,7 +87,7 @@
     "message": "主包 0.14MB / 上限 3.20MB（目标 2.57MB） 通过；sub_theme 0.00MB / 上限 1.00MB 通过"
   },
   "notes": [
-    "测量的产物 = client/src 的 IIFE 单包 + 小游戏壳工程（无引擎运行时、无图集）",
+    "产物 = minigame/src（Canvas UI）+ client/src 的 core/app/game + shared（无引擎运行时、无图集、无 DOM）",
     "目标 2.57MB 的主包预算按 Cocos 引擎 1.28MB + 图集 0.62MB + 音效等计算，当前仓库未包含这些资源",
     "未使用微信开发者工具，未生成 .wxapkg；真机包体积需在开发者工具中复测"
   ]

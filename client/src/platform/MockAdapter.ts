@@ -66,12 +66,19 @@ const THEMES = SHOP.filter((r) => r.type === 'theme');
 
 const FEATURES: Features = { adEnabled: false, adFallback: AD_FALLBACK };
 
+export interface MockStorage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+}
+
 export class MockAdapter implements IPlatform {
   readonly name = 'mock';
   readonly recentEvents: { event: string; params?: Record<string, number | string> }[] = [];
 
   private memory = new Map<string, string>();
   private storageOk = true;
+  /** 小游戏注入 wx.getStorageSync / setStorageSync；浏览器默认 localStorage */
+  private readonly store: MockStorage | null;
   private bestScore = 0;
   private bestLayers = 0;
   private bestCombo = 0;
@@ -92,7 +99,13 @@ export class MockAdapter implements IPlatform {
   private doubled = new Set<string>();
   private revived = new Set<string>();
 
+  constructor(store?: MockStorage) {
+    this.store = store ?? null;
+    if (this.store) this.storageOk = true;
+  }
+
   async init(): Promise<void> {
+    if (this.store) return;
     try {
       const probe = '__hop_probe__';
       localStorage.setItem(probe, '1');
@@ -442,6 +455,7 @@ export class MockAdapter implements IPlatform {
   }
 
   getStorage(key: string): string | null {
+    if (this.store) return this.store.get(key);
     if (!this.storageOk) return this.memory.get(key) ?? null;
     try {
       return localStorage.getItem(key);
@@ -452,6 +466,10 @@ export class MockAdapter implements IPlatform {
 
   setStorage(key: string, value: string): void {
     this.memory.set(key, value);
+    if (this.store) {
+      this.store.set(key, value);
+      return;
+    }
     if (!this.storageOk) return;
     try {
       localStorage.setItem(key, value);
@@ -462,13 +480,15 @@ export class MockAdapter implements IPlatform {
 
   vibrate(level: number): void {
     if (level <= 0) return;
-    navigator.vibrate?.(level >= 3 ? [24, 30, 24] : level === 2 ? 18 : 10);
+    const nav = (globalThis as { navigator?: { vibrate?: (p: number | number[]) => boolean } }).navigator;
+    nav?.vibrate?.(level >= 3 ? [24, 30, 24] : level === 2 ? 18 : 10);
   }
 
   async share(text: string): Promise<void> {
-    if (navigator.share) {
+    const nav = (globalThis as { navigator?: { share?: (data: { text: string }) => Promise<void> } }).navigator;
+    if (nav?.share) {
       try {
-        await navigator.share({ text });
+        await nav.share({ text });
         return;
       } catch {
         /* 用户取消，忽略 */

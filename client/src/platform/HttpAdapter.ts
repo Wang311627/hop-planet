@@ -44,6 +44,22 @@ function storageSet(key: string, value: string): void {
   }
 }
 
+export interface HttpStorage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+}
+
+/** 小游戏用 wx.request 注入，浏览器默认 fetch */
+export type HttpTransport = (
+  url: string,
+  init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+export interface HttpAdapterOptions {
+  transport?: HttpTransport;
+  storage?: HttpStorage;
+}
+
 export class HttpAdapter implements IPlatform {
   readonly name = 'http';
   readonly recentEvents: { event: string; params?: Record<string, number | string> }[] = [];
@@ -51,47 +67,60 @@ export class HttpAdapter implements IPlatform {
   private uid = '';
   private token = '';
   private readonly deviceId: string;
+  private readonly storage: HttpStorage;
 
-  constructor(private readonly base = API_BASE) {
-    this.deviceId = storageGet(DEVICE_KEY) ?? newDeviceId();
-    storageSet(DEVICE_KEY, this.deviceId);
+  constructor(
+    private readonly base = API_BASE,
+    private readonly opts: HttpAdapterOptions = {},
+  ) {
+    this.storage = opts.storage ?? { get: storageGet, set: storageSet };
+    this.deviceId = this.storage.get(DEVICE_KEY) ?? newDeviceId();
+    this.storage.set(DEVICE_KEY, this.deviceId);
   }
 
   async init(): Promise<void> {
-    this.uid = storageGet('hop.uid') ?? '';
-    this.token = storageGet('hop.token') ?? '';
+    this.uid = this.storage.get('hop.uid') ?? '';
+    this.token = this.storage.get('hop.token') ?? '';
   }
 
   /** 健康检查：服务端可达才走真实接口 */
   async health(): Promise<boolean> {
     try {
-      const res = await fetch(`${this.base}/api/health`, { method: 'GET' });
+      const res = await this.call(`${this.base}/api/health`, { method: 'GET' });
       return res.ok;
     } catch {
       return false;
     }
   }
 
-  private async request<T>(action: string, payload: unknown): Promise<{ code: number; message?: string; data?: T }> {
+  private async call(
+    url: string,
+    init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string },
+  ): Promise<{ ok: boolean; status: number; json(): Promise<unknown> }> {
+    if (this.opts.transport) return this.opts.transport(url, init);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await fetch(`${this.base}/api/${action}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          uid: this.uid,
-          token: this.token,
-          version: CLIENT_VERSION,
-          payload,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as { code: number; message?: string; data?: T };
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      return res;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private async request<T>(action: string, payload: unknown): Promise<{ code: number; message?: string; data?: T }> {
+    const res = await this.call(`${this.base}/api/${action}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        uid: this.uid,
+        token: this.token,
+        version: CLIENT_VERSION,
+        payload,
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as { code: number; message?: string; data?: T };
   }
 
   async login(options?: { dailyEnter?: boolean }): Promise<LoginResult> {
@@ -104,8 +133,8 @@ export class HttpAdapter implements IPlatform {
     if (r.code === 0 && data?.uid && data.token) {
       this.uid = data.uid;
       this.token = data.token;
-      storageSet('hop.uid', this.uid);
-      storageSet('hop.token', this.token);
+      this.storage.set('hop.uid', this.uid);
+      this.storage.set('hop.token', this.token);
     }
     return { code: r.code, message: r.message, ...(data ?? {}) };
   }
@@ -176,22 +205,24 @@ export class HttpAdapter implements IPlatform {
   }
 
   getStorage(key: string): string | null {
-    return storageGet(key);
+    return this.storage.get(key);
   }
 
   setStorage(key: string, value: string): void {
-    storageSet(key, value);
+    this.storage.set(key, value);
   }
 
   vibrate(level: number): void {
     if (level <= 0) return;
-    navigator.vibrate?.(level >= 3 ? [24, 30, 24] : level === 2 ? 18 : 10);
+    const nav = (globalThis as { navigator?: { vibrate?: (p: number | number[]) => boolean } }).navigator;
+    nav?.vibrate?.(level >= 3 ? [24, 30, 24] : level === 2 ? 18 : 10);
   }
 
   async share(text: string): Promise<void> {
-    if (navigator.share) {
+    const nav = (globalThis as { navigator?: { share?: (data: { text: string }) => Promise<void> } }).navigator;
+    if (nav?.share) {
       try {
-        await navigator.share({ text });
+        await nav.share({ text });
         return;
       } catch {
         /* 用户取消 */

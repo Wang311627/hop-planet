@@ -1,46 +1,44 @@
 /**
- * 微信小游戏入口（W6 工程结构占位，未在微信开发者工具中打包/运行）
+ * 微信小游戏入口（W7）
  *
- * 现状与边界（务必先读 docs/wechat-launch-todo.md）：
- *   1) 逻辑层（client/src/core、game/GameSession）与渲染层（IsoRenderer，Canvas 2D）
- *      已与 DOM 解耦，可直接复用；
- *   2) HUD / 商店 / 榜单目前是 DOM 实现，小游戏没有 DOM，需换成 Canvas UI —— 这是
- *      W6 之后的第一优先级（本文件不假装已完成）；
- *   3) 本入口只做三件事：创建 wx 画布、装触摸适配、按需加载分包 sub_theme；
- *      真正的游戏循环由 ./js/main.js（构建脚本产出）接入，当前为占位实现。
+ * 实现全部在 ./js/main.js（由 tools/build-minigame.mjs 打包 minigame/src 产出）。
+ * UI 已从 DOM 迁移到 Canvas：本入口不再做画布/触摸适配，也不引用 document / window。
  */
 
-const { createGameCanvas, bindTouch } = require('./adapter/wx-canvas.js');
-
-const canvas = createGameCanvas();
-const ctx = canvas.getContext('2d');
-
-// 触摸 → 蓄力（按住）/ 起跳（松手）；具体回调由游戏循环注入
-const input = { onPress: () => {}, onRelease: () => {} };
-bindTouch(canvas, input);
-
-// 分包懒加载：进商店/换主题前调用；失败不阻塞主流程
-function loadSubTheme() {
-  return new Promise((resolve, reject) => {
-    wx.loadSubpackage({
-      name: 'sub_theme',
-      success: resolve,
-      fail: reject,
-    });
-  });
+// 小游戏基础库不保证有 TextEncoder，而 shared/rng.js 在模块顶层就用到它：
+// 这里在 require 之前补一个最小实现（UTF-8 编码，仅覆盖 hash 需要的输入）。
+if (typeof TextEncoder !== 'function') {
+  globalThis.TextEncoder = class TextEncoder {
+    encode(str) {
+      const out = [];
+      for (const ch of String(str)) {
+        let c = ch.codePointAt(0);
+        if (c < 0x80) out.push(c);
+        else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+        else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        else {
+          out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        }
+      }
+      return new Uint8Array(out);
+    }
+  };
 }
 
-// 主包占位：构建脚本会把 client 的 IIFE 包放到 ./js/main.js
-// 没有该文件时打印提示，避免开发者误以为可直接运行。
 try {
   require('./js/main.js');
 } catch (err) {
-  console.warn('[hop-planet] 未找到 ./js/main.js：请先执行 npm run minigame:build（见 docs）');
-  ctx.fillStyle = '#0b1220';
+  // 没构建时给一条明确提示，避免开发者误以为代码坏了
+  console.error('[hop-planet] 未找到可用的 ./js/main.js，请先执行 node tools/build-minigame.mjs', err);
+  const info = wx.getSystemInfoSync();
+  const canvas = wx.createCanvas();
+  const dpr = Math.min(info.pixelRatio || 1, 2);
+  canvas.width = Math.round(info.windowWidth * dpr);
+  canvas.height = Math.round(info.windowHeight * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#080b16';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#8fe0c8';
-  ctx.font = '16px sans-serif';
-  ctx.fillText('跳跳星球 · 小游戏工程占位（UI 层待 Canvas 化）', 24, 48);
+  ctx.font = `${16 * dpr}px sans-serif`;
+  ctx.fillText('跳跳星球 · 请先构建：node tools/build-minigame.mjs', 24 * dpr, 64 * dpr);
 }
-
-module.exports = { loadSubTheme };

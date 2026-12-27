@@ -1,12 +1,13 @@
 # 跳跳星球（hop-planet）
 
-微信小游戏优先的跳跃游戏。当前里程碑：**W6 性能优化 + 提审准备**。
+微信小游戏优先的跳跃游戏。当前里程碑：**W7 小游戏 Canvas UI（DOM → Canvas）**。
 
 ## 目录
 
 ```
 client/          正式客户端（Vite + TS；core 只 re-export shared）
   config/csv/    14 张策划表（唯一数值真源）
+  src/app/       AppCore：业务编排 + AppView 接口（Web / 小游戏共用）
   src/           渲染 / 会话 / 平台适配（Http·Wx·离线 Mock）
 server/          W4 服务端（5 个云函数式 handler + 本地 Node 适配 + 内存库）
   src/handlers/  login / config / save / adVerify / scoreSubmit
@@ -16,6 +17,9 @@ shared/          三端同源：rng / judge / score / generator / charge / trace
   config.generated.js  由 CSV 生成，服务端直接 import
   tb_charge.json       1001 项距离查表
 tools/           shared 哈希清单与 CI 门禁
+minigame/        微信小游戏工程（W7：Canvas UI，无 DOM）
+  src/           小游戏入口 / 平台层 / Canvas UI（kit + MiniView）
+  js/main.js     构建产物（tools/build-minigame.mjs）
 w1-prototype/    第一周手感原型（保留，不参与 W4 构建）
 ```
 
@@ -70,8 +74,8 @@ seed、14 张表、存档与每日次数全部来自服务端；服务端不可�
   平台视口剔除 + 远景只画顶面（DrawCall 峰值 121 → 34）。
 - **包体**：`tools/build-minigame.mjs` 产出 `minigame/js/main.js`，按 `shared/budget.js`
   门禁（主包 3.2MB / `sub_theme` 1MB）；实测 0.14MB / 0.67KB，见 `docs/w6-package-report.md`。
-- **小游戏工程**：`minigame/`（`game.js`、`game.json`、`project.config.json`、`adapter/`、
-  `open-data-domain/`、`sub_theme/`）。**未用微信开发者工具打包，HUD 仍为 DOM，需 Canvas 化**。
+- **小游戏工程**：`minigame/`（`game.js`、`game.json`、`project.config.json`、
+  `open-data-domain/`、`sub_theme/`）。W6 时 HUD 仍是 DOM，W7 已完成 Canvas 化。
 - **真机矩阵**：`tools/device-matrix.mjs` 用 6 档视口 + CPU/网络降频跑 6×4 项，
   报告 `docs/w6-device-matrix.md`（近似 6/6，通过不等于真机通过）。
 - **合规**：`docs/w6-compliance-checklist.md`（15 项）、`docs/wechat-launch-todo.md`（上线待办）。
@@ -83,6 +87,29 @@ node tools/build-minigame.mjs          # 小游戏包体门禁（minigame/js + b
 npm i puppeteer-core --prefix /tmp/verify
 PUPPETEER_DIR=/tmp/verify node tools/perf-measure.mjs    # 性能测量
 PUPPETEER_DIR=/tmp/verify node tools/device-matrix.mjs   # 真机矩阵近似
+```
+
+### W7：小游戏 UI 从 DOM 迁移到 Canvas
+
+- **架构**：业务编排整段抽到 `client/src/app/AppCore.ts`，只通过 `AppView` 接口驱动界面；
+  Web 用 `ui/DomAppView.ts`（行为不变），小游戏用 `minigame/src/ui/MiniView.ts`（Canvas）。
+  判定 / 计分 / 随机 / 表 / `shared/` 全部未改动。
+- **界面**：首页（今日卡 / 星球图鉴 / 音效震动 / 商店 / 榜单 / 开始）、对局 HUD
+  （分数 / 层数 / 连击 / Perfect / 今日最佳）、暂停、结算（归因 / 再来一次 / 战绩卡）、
+  次数用完弹窗、复活、商店·成就、排行榜，全部 Canvas 绘制；触摸走
+  `wx.onTouchStart/Move/End`，命中区 ≥44px，列表可拖动滚动。
+- **适配**：DPR（≤2）、`safeArea` 刘海、375 基准字体缩放（0.84–1.32）、横竖屏锁定竖屏。
+- **无 DOM**：`grep` `minigame/src`、`game.js`、构建产物均为 0 处
+  `document` / `window` / `localStorage` / `navigator`；小游戏平台层只用 wx API重写。
+- **预览**：`node tools/minigame-preview.mjs 8788` 用最小 wx shim 在 Chrome 跑同一份
+  `minigame/js/main.js`（截图 `docs/screenshots/w7-*.png`）；离线用
+  `API_TARGET=127.0.0.1:9`。
+- 细节与未完成项见 `docs/w7-canvas-ui.md`。
+
+```bash
+node tools/build-minigame.mjs            # 小游戏 Canvas 包 + 包体门禁
+cd client && npx tsc -p tsconfig.minigame.json
+node tools/minigame-preview.mjs 8788     # 浏览器 wx shim 预览
 ```
 
 ### 测试与门禁
@@ -137,11 +164,11 @@ node tools/verify-shared.mjs
    主域只通过 `wx.getOpenDataContext().postMessage` 通信。
 6. 广告：把 `adVerify` 的 nonce 换成微信激励视频服务端回调凭证（W5）。
 
-## 未完成（W6）
+## 未完成（W7）
 
-- **小游戏 UI 层（DOM → Canvas）**：HUD/商店/榜单仍是 DOM，`minigame/game.js` 仅入口、
-  触摸与分包适配；这是提审前最大的一项开发工作。
 - 微信开发者工具打包与真机 `.wxapkg`、真机性能/内存/发热/弱网数据（本环境无工具与真机）。
+- 好友榜主域 ↔ 开放数据域的消息协议未联调（子域解析/排序已就绪，主域当前用 Mock）。
+- 小游戏音效静音（无 WebAudio，未接 `InnerAudioContext` 与音频资源）。
 - 真实广告位 adUnitId 与流量主开通（`flags.adEnabled` 默认 false，广告不发奖）。
 - 云开发数据库/定时器/鉴权替换本地内存实现（方法签名已对齐，见 `server/src/store.js`）。
 - 版号/软著/备案、隐私协议、实名与防沉迷（需主体、法务与平台账号）。

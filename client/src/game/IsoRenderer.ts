@@ -12,6 +12,7 @@
 import type { JudgeType, Layer, PlanetInfo } from '../core/types';
 import { UNIT_MICRO, unitQ } from '../core/tables';
 import { mulberry32 } from '../core/rng';
+import { deviceDpr, nowMs, windowSize } from '../core/env';
 import { CameraRig } from './CameraRig';
 import type { GameSession } from './GameSession';
 import type { Tables } from '../core/tables';
@@ -132,10 +133,15 @@ export class IsoRenderer {
     this.resize();
   }
 
-  resize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = this.canvas.clientWidth || window.innerWidth;
-    const h = this.canvas.clientHeight || window.innerHeight;
+  /**
+   * 视口尺寸：Web 从 window 读，小游戏显式传入（wx 没有 window / clientWidth）。
+   * 逻辑尺寸用 CSS px，画布按 DPR 放大后整体 setTransform。
+   */
+  resize(viewport?: { w: number; h: number; dpr: number }): void {
+    const dpr = Math.min(viewport?.dpr ?? deviceDpr(), 2);
+    const fallback = windowSize();
+    const w = viewport?.w ?? (this.canvas.clientWidth || fallback.w);
+    const h = viewport?.h ?? (this.canvas.clientHeight || fallback.h);
     this.w = w;
     this.h = h;
     this.canvas.width = Math.round(w * dpr);
@@ -272,7 +278,7 @@ export class IsoRenderer {
         const remain = session.pendingFragileMs;
         const warnMs = this.tables.platformType('fragile').paramB || 300;
         const urgency = remain <= warnMs ? 1 - remain / warnMs : 0;
-        const now = performance.now();
+        const now = nowMs();
         pos.x += Math.sin(now * 0.07) * (0.8 + urgency * 3.2) * this.scale * 1.6;
         pos.y += Math.cos(now * 0.09) * (0.4 + urgency * 1.4) * this.scale;
       }
@@ -343,7 +349,7 @@ export class IsoRenderer {
       }
 
       if (isNext) {
-        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+        const pulse = 0.5 + 0.5 * Math.sin(nowMs() / 260);
         ctx.strokeStyle = `rgba(255,255,255,${0.18 + pulse * 0.22})`;
         ctx.lineWidth = 6;
         ctx.beginPath();
@@ -356,7 +362,7 @@ export class IsoRenderer {
         const delay = this.tables.platformType('fragile').paramA || this.tables.num('FRAGILE_DELAY_MS');
         const p = Math.max(0, Math.min(1, session.pendingFragileMs / delay));
         ctx.globalAlpha = alpha;
-        ctx.strokeStyle = `rgba(255,92,74,${0.5 + 0.4 * Math.sin(performance.now() / 90)})`;
+        ctx.strokeStyle = `rgba(255,92,74,${0.5 + 0.4 * Math.sin(nowMs() / 90)})`;
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.ellipse(pos.x, pos.y, r * 1.08, r * 0.54, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);

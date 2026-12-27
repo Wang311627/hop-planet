@@ -13,6 +13,7 @@
 
 import type { JudgeType } from '../core/types';
 import type { Tables } from '../core/tables';
+import { hasWebAudio } from '../core/env';
 
 const MASTER_GAIN = 0.16;
 
@@ -39,15 +40,18 @@ export class Sfx {
     return this.on;
   }
 
-  /** 必须在用户手势里调用一次（浏览器自动播放策略） */
+  /** 必须在用户手势里调用一次（浏览器自动播放策略）；小游戏无 WebAudio → 静音 */
   unlock(): void {
     if (this.ctx) {
       void this.ctx.resume();
       return;
     }
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!hasWebAudio()) return;
+    const scope = globalThis as {
+      AudioContext?: typeof AudioContext;
+      webkitAudioContext?: typeof AudioContext;
+    };
+    const Ctor = scope.AudioContext ?? scope.webkitAudioContext;
     if (!Ctor) return;
     try {
       this.ctx = new Ctor();

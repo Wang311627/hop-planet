@@ -7,6 +7,8 @@
  * 统计最大单帧阻塞（maxBlockMs）用于"无卡顿"验收。
  */
 
+import { nowMs } from '../core/env';
+
 export interface SubpackageLoadResult {
   name: string;
   mode: 'wx' | 'mock';
@@ -35,9 +37,11 @@ interface WxLike {
   }): { onProgressUpdate(cb: (res: { progress: number }) => void): void } | void;
 }
 
+/** 小游戏没有 requestAnimationFrame 时退化为 setTimeout（微信基础库有 rAF，这里只做兜底） */
 function yieldToMain(): Promise<void> {
+  const raf = (globalThis as { requestAnimationFrame?: (cb: () => void) => number }).requestAnimationFrame;
   return new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+    if (typeof raf === 'function') raf(() => resolve());
     else setTimeout(resolve, 0);
   });
 }
@@ -49,20 +53,20 @@ async function mockLoad(name: string, opts: SubpackageOptions): Promise<Subpacka
   const assets = opts.assets ?? 40;
   const chunkCount = 10;
   const perChunk = Math.ceil(assets / chunkCount);
-  const start = performance.now();
+  const start = nowMs();
   let maxBlockMs = 0;
   let progressEvents = 0;
   let done = 0;
 
   for (let c = 0; c < chunkCount; c++) {
     if (c > 0) await (opts.yieldTo ?? yieldToMain)();
-    const blockStart = performance.now();
+    const blockStart = nowMs();
     // 模拟"解析资源"的同步工作：只做纯对象构造，避免真的耗时
     const bucket: { i: number; tag: string }[] = [];
     for (let k = 0; k < perChunk && done < assets; k++, done++) {
       bucket.push({ i: done, tag: `${name}:${done}` });
     }
-    maxBlockMs = Math.max(maxBlockMs, performance.now() - blockStart);
+    maxBlockMs = Math.max(maxBlockMs, nowMs() - blockStart);
     progressEvents += 1;
     opts.onProgress?.(Math.round(((c + 1) / chunkCount) * 100));
   }
@@ -72,7 +76,7 @@ async function mockLoad(name: string, opts: SubpackageOptions): Promise<Subpacka
     name,
     mode: 'mock',
     chunks: chunkCount,
-    totalMs: performance.now() - start,
+    totalMs: nowMs() - start,
     maxBlockMs,
     progressEvents,
   };
@@ -91,7 +95,7 @@ export async function loadSubpackage(name: string, opts: SubpackageOptions = {})
   }
 
   // 真实分包加载：进度回调直接驱动 UI，不阻塞主线程
-  const start = performance.now();
+  const start = nowMs();
   let progressEvents = 0;
   await new Promise<void>((resolve, reject) => {
     const task = wx.loadSubpackage?.({
@@ -113,7 +117,7 @@ export async function loadSubpackage(name: string, opts: SubpackageOptions = {})
     name,
     mode: 'wx',
     chunks: progressEvents,
-    totalMs: performance.now() - start,
+    totalMs: nowMs() - start,
     maxBlockMs: 0,
     progressEvents,
   };
