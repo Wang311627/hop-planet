@@ -1,9 +1,13 @@
 /**
- * 微信小游戏入口（W7：Canvas UI）
+ * 微信小游戏入口（W7：Canvas UI / W7c：隐私授权）
  *
  * 只做平台装配：画布 / 安全区 / 触摸 / 生命周期 / 主循环；
  * 业务编排在 client/src/app/AppCore，界面在 minigame/src/ui/MiniView。
  * 本文件与 MiniView 均不引用 document / window / DOM 事件。
+ *
+ * 隐私：首次启动先画 Canvas 授权层，同意后才创建平台（登录/配置）与对局；
+ * 同时接入 wx.onNeedPrivacyAuthorization / wx.requirePrivacyAuthorize /
+ * wx.openPrivacyContract，与自定义弹窗共用同一份同意状态。
  */
 
 import { AppCore } from '../../client/src/app/AppCore';
@@ -17,6 +21,8 @@ import { RewardedAdService } from '../../client/src/platform/ads';
 import { CameraRig } from '../../client/src/game/CameraRig';
 import { IsoRenderer } from '../../client/src/game/IsoRenderer';
 import { Sfx } from '../../client/src/game/Sfx';
+import { PrivacyConsent } from '../../client/src/legal/consent';
+import type { LegalDocKey } from '../../client/src/legal/content';
 import { MiniView } from './ui/MiniView';
 import { createMiniPlatform, type MiniWx as MiniWxBase } from './platform';
 
@@ -25,6 +31,10 @@ interface SystemInfo {
   windowHeight: number;
   pixelRatio: number;
   safeArea?: { top: number; bottom: number };
+}
+
+interface PrivacyResolve {
+  (res: { event: 'agree' | 'disagree'; buttonId?: string }): void;
 }
 
 interface MiniWx extends MiniWxBase {
@@ -46,6 +56,13 @@ interface MiniWx extends MiniWxBase {
     fail?: (err: unknown) => void;
   }): void;
   saveImageToPhotosAlbum?(opts: { filePath: string; success?: () => void; fail?: (err: unknown) => void }): void;
+  getPrivacySetting?(opts: {
+    success?: (res: { needAuthorization: boolean }) => void;
+    fail?: (err: unknown) => void;
+  }): void;
+  requirePrivacyAuthorize?(opts: { success?: () => void; fail?: (err: unknown) => void }): void;
+  openPrivacyContract?(opts: { success?: () => void; fail?: (err: unknown) => void }): void;
+  onNeedPrivacyAuthorization?(cb: (resolve: PrivacyResolve) => void): void;
 }
 
 interface TouchEventLike {
@@ -73,83 +90,24 @@ async function boot(): Promise<void> {
   const ctx = canvas.getContext('2d');
   const cardCanvas = wx.createCanvas();
 
-  const platform = await createMiniPlatform(wx);
-  const bootData = await loadBoot(platform);
   const tables = getTables();
-  const profile = new Profile(
-    {
-      get: (k) => platform.getStorage(k),
-      set: (k, v) => platform.setStorage(k, v),
-    },
-    bootData.daily.dateKey,
-  );
-  if (bootData.serverProfile) profile.hydrateFromServer(bootData.serverProfile);
-
   const view = new MiniView(tables, cardCanvas, wx);
   view.setContext(ctx);
   view.setViewport(vw, vh, safeTop, safeBottom);
-  view.setAdEnabled(bootData.features.adEnabled === true);
+  view.setDpr(dpr);
 
-  const renderer = new IsoRenderer(canvas as unknown as HTMLCanvasElement, tables);
-  renderer.resize({ w: vw, h: vh, dpr });
-  renderer.setRole(profile.role);
-  renderer.setTheme(THEME_COLORS[profile.theme] ?? null);
+  const raf =
+    (globalThis as { requestAnimationFrame?: (cb: (t: number) => void) => number }).requestAnimationFrame ??
+    ((cb: (t: number) => void) => setTimeout(() => cb(nowMs()), 16) as unknown as number);
 
-  const camera = new CameraRig();
-  const sfx = new Sfx(tables);
-  sfx.setEnabled(profile.sfx);
-  const ads = new RewardedAdService();
-  ads.setEnabled(bootData.features.adEnabled === true);
-  const openData = createOpenDataBridge();
-
-  const app = new AppCore({
-    platform,
-    tables,
-    view,
-    renderer,
-    camera,
-    sfx,
-    ads,
-    openData,
-    profile,
-    boot: bootData,
-  });
-
-  // 视图回调（全部走 AppCore，视图本身不持有业务规则）
-  view.onStart = () => void app.startRun();
-  view.onRestart = () => void app.startRun();
-  view.onPause = () => app.pauseGame();
-  view.onResume = () => app.resumeGame();
-  view.onHome = () => app.goHome();
-  view.onRevive = () => void app.doRevive();
-  view.onReviveSkip = () => app.closeReviveToResult();
-  view.onToggleSound = () => app.toggleSound();
-  view.onToggleHaptic = () => app.toggleHaptic();
-  view.onShareCard = () => app.openCard();
-  view.onShuffleQuip = () => app.shuffleQuip();
-  view.onSaveCard = () => app.saveCard();
-  view.onCloseCard = () => app.closeCard();
-  view.onDouble = () => void app.doDouble();
-  view.onAdRetry = () => void app.doAdRetry();
-  view.onOpenShop = () => void app.openShop();
-  view.onOpenRank = () => void app.openRank('daily');
-  view.onExtraAttempt = () => void app.doExtraAttempt();
-  view.onDismissNoDaily = () => app.dismissNoDaily();
-  view.onBuyRole = (id) => void app.buyRole(id);
-  view.onEquipRole = (id) => void app.equipRole(id);
-  view.onPickTheme = (id) => app.pickTheme(id);
-  view.onRankTab = (tab) => void app.renderRank(tab);
-  view.onCloseShop = () => app.closeShop();
-  view.onCloseRank = () => app.closeRank();
-
-  app.start();
-
-  // —— 触摸：UI 消费优先，其余作为蓄力/起跳 ——
+  // —— 触摸：先注册，隐私授权层也要能点（未同意时 app 为空，不触发蓄力） ——
+  let app: AppCore | null = null;
   let pressing = false;
   wx.onTouchStart((e) => {
     const t = e.touches?.[0];
     if (!t) return;
     if (view.onTouchStart(t.clientX, t.clientY)) return;
+    if (!app) return;
     app.press();
     pressing = true;
   });
@@ -161,35 +119,227 @@ async function boot(): Promise<void> {
     const t = e.changedTouches?.[0];
     view.onTouchEnd(t?.clientX ?? 0, t?.clientY ?? 0);
     if (pressing) {
-      app.release();
+      app?.release();
       pressing = false;
     }
   });
   wx.onTouchCancel(() => {
     view.onTouchCancel();
     if (pressing) {
-      app.release();
+      app?.release();
       pressing = false;
     }
   });
 
   // 切后台自动暂停（与技术方案 §12 一致）
+  let pauseSfx: (() => void) | null = null;
   wx.onHide?.(() => {
-    app.pauseGame();
-    sfx.stopCharge();
+    app?.pauseGame();
+    pauseSfx?.();
   });
 
+  // —— 隐私授权（本地持久化 + 微信官方接口） ——
+  const consent = new PrivacyConsent({
+    get: (key) => {
+      try {
+        const value = wx.getStorageSync?.(key);
+        return typeof value === 'string' && value.length > 0 ? value : null;
+      } catch {
+        return null;
+      }
+    },
+    set: (key, value) => {
+      try {
+        wx.setStorageSync?.(key, value);
+      } catch {
+        // 存储失败：本次会话继续，下次启动会再次弹窗
+      }
+    },
+  });
+
+  let consentResolve: (() => void) | null = null;
+  let officialResolve: PrivacyResolve | null = null;
+  let agreeingInFlight = false;
+
+  const openPrivacy = (key: LegalDocKey): void => {
+    const readOnly = consent.agreed;
+    // 微信侧优先打开官方隐私协议，失败/不支持时回落到内置文档
+    if (key === 'privacy' && typeof wx?.openPrivacyContract === 'function') {
+      wx.openPrivacyContract({
+        fail: () => view.openPrivacyDoc('privacy', readOnly),
+      });
+      return;
+    }
+    view.openPrivacyDoc(key, readOnly);
+  };
+
+  view.onOpenPrivacy = () => openPrivacy('privacy');
+  view.onOpenTerms = () => view.openPrivacyDoc('terms', consent.agreed);
+  view.onPrivacyClose = () => view.hidePrivacyGate();
+  view.onPrivacyDecline = () => {
+    officialResolve?.({ event: 'disagree' });
+    officialResolve = null;
+    view.setPrivacyTip('未同意将无法进入游戏。可先查看两份文档，再决定是否同意。');
+  };
+  view.onPrivacyAgree = () => {
+    void handleAgree();
+  };
+
+  function finishAgree(): void {
+    consent.agree();
+    officialResolve?.({ event: 'agree', buttonId: 'privacy-agree' });
+    officialResolve = null;
+    view.hidePrivacyGate();
+    view.setPrivacyOnly(false);
+    const resolve = consentResolve;
+    consentResolve = null;
+    resolve?.();
+  }
+
+  async function handleAgree(): Promise<void> {
+    if (agreeingInFlight) return;
+    agreeingInFlight = true;
+    const ok = await requireOfficialPrivacy();
+    agreeingInFlight = false;
+    if (!ok) {
+      view.setPrivacyTip('未同意微信隐私保护指引，暂时无法继续。');
+      return;
+    }
+    finishAgree();
+  }
+
+  /** 微信要求时触发官方授权；未要求/接口缺失直接通过 */
+  function requireOfficialPrivacy(): Promise<boolean> {
+    if (
+      typeof wx?.getPrivacySetting !== 'function' ||
+      typeof wx?.requirePrivacyAuthorize !== 'function'
+    ) {
+      return Promise.resolve(true);
+    }
+    const api = wx;
+    return new Promise((resolve) => {
+      api.getPrivacySetting?.({
+        success: (res) => {
+          if (!res?.needAuthorization) {
+            resolve(true);
+            return;
+          }
+          api.requirePrivacyAuthorize?.({
+            success: () => resolve(true),
+            fail: () => resolve(false),
+          });
+        },
+        fail: () => resolve(true),
+      });
+    });
+  }
+
+  if (typeof wx.onNeedPrivacyAuthorization === 'function') {
+    wx.onNeedPrivacyAuthorization((resolve) => {
+      // 已同意，或正在走 requirePrivacyAuthorize（用户刚在我们的弹窗点了同意）
+      if (consent.agreed || agreeingInFlight) {
+        resolve({ event: 'agree', buttonId: 'privacy-agree' });
+        return;
+      }
+      officialResolve = resolve;
+      view.showPrivacyGate(false);
+      view.render();
+    });
+  }
+
+  if (!consent.agreed) {
+    view.setPrivacyOnly(true);
+    view.showPrivacyGate(false);
+    let gateActive = true;
+    const gateLoop = (): void => {
+      if (!gateActive) return;
+      view.render();
+      raf(gateLoop);
+    };
+    raf(gateLoop);
+    await new Promise<void>((resolve) => {
+      consentResolve = resolve;
+    });
+    gateActive = false;
+    view.setPrivacyOnly(false);
+  }
+
+  const platform = await createMiniPlatform(wx);
+  const bootData = await loadBoot(platform);
+  const profile = new Profile(
+    {
+      get: (k) => platform.getStorage(k),
+      set: (k, v) => platform.setStorage(k, v),
+    },
+    bootData.daily.dateKey,
+  );
+  if (bootData.serverProfile) profile.hydrateFromServer(bootData.serverProfile);
+  view.setAdEnabled(bootData.features.adEnabled === true);
+
+  const renderer = new IsoRenderer(canvas as unknown as HTMLCanvasElement, tables);
+  renderer.resize({ w: vw, h: vh, dpr });
+  renderer.setRole(profile.role);
+  renderer.setTheme(THEME_COLORS[profile.theme] ?? null);
+
+  const camera = new CameraRig();
+  const sfx = new Sfx(tables);
+  sfx.setEnabled(profile.sfx);
+  pauseSfx = () => sfx.stopCharge();
+  const ads = new RewardedAdService();
+  ads.setEnabled(bootData.features.adEnabled === true);
+  const openData = createOpenDataBridge();
+
+  const core = new AppCore({
+    platform,
+    tables,
+    view,
+    renderer,
+    camera,
+    sfx,
+    ads,
+    openData,
+    profile,
+    boot: bootData,
+  });
+  app = core;
+
+  // 视图回调（全部走 AppCore，视图本身不持有业务规则）
+  view.onStart = () => void core.startRun();
+  view.onRestart = () => void core.startRun();
+  view.onPause = () => core.pauseGame();
+  view.onResume = () => core.resumeGame();
+  view.onHome = () => core.goHome();
+  view.onRevive = () => void core.doRevive();
+  view.onReviveSkip = () => core.closeReviveToResult();
+  view.onToggleSound = () => core.toggleSound();
+  view.onToggleHaptic = () => core.toggleHaptic();
+  view.onShareCard = () => core.openCard();
+  view.onShuffleQuip = () => core.shuffleQuip();
+  view.onSaveCard = () => core.saveCard();
+  view.onCloseCard = () => core.closeCard();
+  view.onDouble = () => void core.doDouble();
+  view.onAdRetry = () => void core.doAdRetry();
+  view.onOpenShop = () => void core.openShop();
+  view.onOpenRank = () => void core.openRank('daily');
+  view.onExtraAttempt = () => void core.doExtraAttempt();
+  view.onDismissNoDaily = () => core.dismissNoDaily();
+  view.onBuyRole = (id) => void core.buyRole(id);
+  view.onEquipRole = (id) => void core.equipRole(id);
+  view.onPickTheme = (id) => void core.pickTheme(id);
+  view.onRankTab = (tab) => void core.renderRank(tab);
+  view.onCloseShop = () => core.closeShop();
+  view.onCloseRank = () => core.closeRank();
+
+  core.start();
+
   // —— 主循环 ——
-  const raf =
-    (globalThis as { requestAnimationFrame?: (cb: (t: number) => void) => number }).requestAnimationFrame ??
-    ((cb: (t: number) => void) => setTimeout(() => cb(nowMs()), 16) as unknown as number);
   let last = nowMs();
   const loop = (): void => {
     const now = nowMs();
     const dt = Math.max(0, Math.min(50, now - last));
     last = now;
-    app.frame(dt); // 逻辑 + 相机 + 等距场景
-    view.render(); // Canvas UI（HUD / 弹层）
+    core.frame(dt); // 逻辑 + 相机 + 等距场景
+    view.render(); // Canvas UI（HUD / 弹层 / 隐私层）
     raf(loop);
   };
   raf(loop);
@@ -201,19 +351,22 @@ async function boot(): Promise<void> {
 
   // 开发/自动化钩子：容器内没有微信开发者工具，用浏览器 wx shim 跑通同一份代码
   (globalThis as unknown as Record<string, unknown>).__hopMini = {
-    app,
+    app: core,
     view,
-    session: app.session,
+    session: core.session,
     profile,
     platform,
     tables,
     renderer,
-    startRun: () => app.startRun(),
-    openShop: () => app.openShop(),
-    openRank: (tab: 'friend' | 'daily') => app.openRank(tab),
-    goHome: () => app.goHome(),
-    getFeatures: () => app.getFeatures(),
-    getLastRun: () => app.getLastRun(),
+    consent,
+    showPrivacyGate: () => view.showPrivacyGate(false),
+    openPrivacyDoc: (key: LegalDocKey) => view.openPrivacyDoc(key, true),
+    startRun: () => core.startRun(),
+    openShop: () => core.openShop(),
+    openRank: (tab: 'friend' | 'daily') => core.openRank(tab),
+    goHome: () => core.goHome(),
+    getFeatures: () => core.getFeatures(),
+    getLastRun: () => core.getLastRun(),
     getDrawCalls: () => renderer.getDrawCalls(),
   };
 }

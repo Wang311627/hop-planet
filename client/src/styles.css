@@ -1038,3 +1038,172 @@ button {
   text-align: left;
   line-height: 1.5;
 }
+
+/* ---- 隐私授权层（W7c） ---- */
+.privacy-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(14px + var(--safe-top)) 14px calc(14px + var(--safe-bottom));
+  background: radial-gradient(120% 90% at 50% 0%, rgba(18, 34, 46, 0.72), rgba(4, 6, 14, 0.96));
+  backdrop-filter: blur(8px);
+}
+
+.privacy-panel {
+  width: min(92vw, 420px);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 18px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(20, 30, 50, 0.96), rgba(10, 14, 26, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.privacy-brief {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(232, 244, 255, 0.82);
+}
+
+.privacy-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: rgba(232, 244, 255, 0.45);
+}
+
+.privacy-links {
+  display: flex;
+  gap: 8px;
+}
+
+.privacy-links .ghost {
+  flex: 1;
+  height: 44px;
+  font-size: 13px;
+}
+
+.privacy-doc-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.privacy-doc {
+  max-height: 44vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+  line-height: 1.7;
+  color: rgba(232, 244, 255, 0.78);
+}
+
+.privacy-doc .legal-h1 {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--accent);
+  margin: 4px 0 8px;
+}
+
+.privacy-doc .legal-h2 {
+  font-size: 14px;
+  font-weight: 700;
+  color: #cfe9ff;
+  margin: 14px 0 6px;
+}
+
+.privacy-doc .legal-h3 {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 10px 0 4px;
+}
+
+.privacy-doc .legal-p {
+  margin: 6px 0;
+}
+
+.privacy-doc .legal-quote {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-left: 2px solid rgba(126, 240, 196, 0.4);
+  color: rgba(232, 244, 255, 0.6);
+  white-space: pre-wrap;
+}
+
+.privacy-doc .legal-li {
+  margin: 4px 0 4px 2px;
+}
+
+.privacy-doc .legal-row {
+  margin: 3px 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(232, 244, 255, 0.72);
+}
+
+.privacy-doc .legal-hr {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin: 10px 0;
+}
+
+.privacy-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.privacy-actions .primary {
+  flex: 1.5;
+}
+
+.privacy-actions .ghost {
+  flex: 1;
+}
+
+#btn-privacy-close {
+  height: 44px;
+}
+
+.legal-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.legal-sep {
+  color: rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+}
+
+.link-btn {
+  min-height: 44px;
+  padding: 10px 8px;
+  background: none;
+  border: none;
+  color: rgba(138, 154, 180, 0.9);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 首次授权：未同意前不展示游戏界面（避免看起来已进入对局） */
+body[data-privacy='gate'] #app {
+  opacity: 0;
+  pointer-events: none;
+}

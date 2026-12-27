@@ -101,3 +101,21 @@ node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
 4. **云开发**：默认走 `wx.request` 到 HTTP 网关（开发者工具里改 `hop.api.base`）；
    要切云函数需设置 storage `hop.use.cloud=1` 并在入口 `wx.cloud.init`。
 5. **真机适配细节**：字体渲染差异、长列表滚动惯性、低端机截图外的掉帧，需真机确认。
+
+## 7. 隐私授权层（W7c）
+
+- **入口顺序**：`minigame/src/main.ts` 先建画布与 `MiniView`（不联网），再判断同意状态；
+  未同意只渲染隐私层，同意后才 `createMiniPlatform` / `loadBoot`（登录、配置）并进入对局。
+  Web 同样在 `createPlatform` 之前完成授权，未同意不会发起 `/api/health`。
+- **状态**：`client/src/legal/consent.ts`，key `hop.privacy.consent.v1`，带版本号；
+  存储不可用时按未同意处理，下次启动重新弹窗。
+- **文案**：`client/src/legal/{privacy,terms}.md` 由 `tools/sync-legal.mjs` 从
+  `/home/trae/hop-planet/launch-package` 同步，经 Vite `?raw` 打进包内，不请求外链；
+  主体信息保持【待填】。
+- **Web**：`client/src/ui/PrivacyGate.ts` + `index.html#privacy-gate`，开始页与暂停页都有
+  「隐私政策 / 用户协议」入口。
+- **小游戏**：`MiniView.drawPrivacy()` 画授权层与文档（可滚动），开始页/暂停页有入口；
+  「查看隐私政策」优先 `wx.openPrivacyContract`，失败/不支持时回落内置文档；
+  同意时若 `wx.getPrivacySetting` 显示需授权，调用 `wx.requirePrivacyAuthorize`；
+  同时注册 `wx.onNeedPrivacyAuthorization`，官方触发时复用同一个自定义弹窗。
+- **未覆盖**：微信公众平台后台的隐私指引勾选/审核（需账号与 AppID），真机官方弹窗未验证。

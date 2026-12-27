@@ -98,6 +98,11 @@
           <div id="best-line" class="best-line"></div>
           <button id="btn-start" class="primary">开始游戏</button>
           <div class="tip-line">按 D 打开判定调试面板（桌面端）</div>
+          <div class="legal-links">
+            <button id="btn-legal-privacy" class="link-btn">隐私政策</button>
+            <span class="legal-sep">·</span>
+            <button id="btn-legal-terms" class="link-btn">用户协议</button>
+          </div>
         </div>
       </div>
 
@@ -133,6 +138,11 @@
           <button id="btn-resume" class="primary">继续</button>
           <button id="btn-restart" class="ghost">重新开始</button>
           <button id="btn-home" class="ghost">返回首页</button>
+          <div class="legal-links">
+            <button id="btn-legal-privacy-pause" class="link-btn">隐私政策</button>
+            <span class="legal-sep">·</span>
+            <button id="btn-legal-terms-pause" class="link-btn">用户协议</button>
+          </div>
         </div>
       </div>
 
@@ -205,6 +215,36 @@
         </div>
       </div>
     </div>
+
+    <div id="privacy-gate" class="privacy-gate hidden" role="dialog" aria-modal="true" aria-labelledby="privacy-gate-title">
+      <div class="privacy-panel">
+        <div id="privacy-gate-view">
+          <div id="privacy-gate-title" class="brand small">隐私保护提示</div>
+          <p id="privacy-brief" class="privacy-brief"></p>
+          <div class="privacy-links">
+            <button id="btn-privacy-doc-privacy" class="ghost small">查看隐私政策</button>
+            <button id="btn-privacy-doc-terms" class="ghost small">查看用户协议</button>
+          </div>
+          <p class="privacy-note">同意后才会登录并进入游戏；主体信息为【待填】，上线前补齐。</p>
+        </div>
+
+        <div id="privacy-doc-wrap" class="privacy-doc-wrap hidden">
+          <div class="privacy-doc-head">
+            <span id="privacy-doc-title" class="brand small">隐私政策</span>
+          </div>
+          <div id="privacy-doc" class="privacy-doc"></div>
+          <button id="btn-privacy-doc-back" class="ghost small hidden">返回</button>
+        </div>
+
+        <p id="privacy-tip" class="warn-line hidden"></p>
+        <div class="privacy-actions">
+          <button id="btn-privacy-decline" class="ghost">不同意</button>
+          <button id="btn-privacy-agree" class="primary">同意并继续</button>
+        </div>
+        <button id="btn-privacy-close" class="ghost hidden">关闭</button>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

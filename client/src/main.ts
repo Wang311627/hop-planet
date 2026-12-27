@@ -26,12 +26,25 @@ import { Sfx } from './game/Sfx';
 import { Hud } from './ui/Hud';
 import { MetaUI } from './ui/Meta';
 import { DomAppView } from './ui/DomAppView';
+import { PrivacyGate } from './ui/PrivacyGate';
 import { AppCore } from './app/AppCore';
 import { loadBoot } from './app/boot';
 import { seedHex } from './core/rng';
 import { canOfferRevive } from './core/revive';
 
 async function boot(): Promise<void> {
+  // 隐私授权层：未同意不创建平台（不发健康检查/登录）、不进入对局
+  const privacy = new PrivacyGate();
+  for (const [id, key] of [
+    ['btn-legal-privacy', 'privacy'],
+    ['btn-legal-terms', 'terms'],
+    ['btn-legal-privacy-pause', 'privacy'],
+    ['btn-legal-terms-pause', 'terms'],
+  ] as const) {
+    document.getElementById(id)?.addEventListener('click', () => privacy.openDoc(key));
+  }
+  if (!privacy.consent.agreed) await privacy.waitForAgree();
+
   const bootStart = performance.now();
   const platform = await createPlatform();
 

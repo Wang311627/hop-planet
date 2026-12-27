@@ -15,6 +15,8 @@ import type { RankEntry } from '../../../client/src/platform/IPlatform';
 import type { Tables } from '../../../client/src/core/tables';
 import { nextMilestone } from '../../../client/src/core/milestones';
 import { nowMs } from '../../../client/src/core/env';
+import { legalBlocks, LEGAL_TITLES, PRIVACY_BRIEF, type LegalDocKey } from '../../../client/src/legal/content';
+import type { LegalBlock } from '../../../client/src/legal/markdown';
 import { UI, type Rect } from './kit';
 import { COLOR, TIER_COLOR, TIER_LABEL } from './theme';
 
@@ -40,6 +42,7 @@ export class MiniView implements AppView {
   private ctx: CanvasRenderingContext2D | null = null;
   private vw = 375;
   private vh = 667;
+  private dpr = 1;
 
   private tables: Tables;
   private wx: WxLike | null;
@@ -85,6 +88,15 @@ export class MiniView implements AppView {
   private noDailyData = { limit: 3, used: 3, tip: '', busy: false };
   private cardOpen = false;
 
+  // —— 隐私授权 / 法务文档（W7c） ——
+  private privacyOpen = false;
+  /** 首次启动只画隐私层（未同意前不渲染首页，避免看起来已进入游戏） */
+  private privacyOnly = false;
+  private privacyReadOnly = false;
+  private privacyDoc: LegalDocKey | null = null;
+  private privacyTip = '';
+  private privacyBlocks: LegalBlock[] = [];
+
   // —— 商店 / 榜单 ——
   private shopOpenFlag = false;
   private shopView: ShopView | null = null;
@@ -115,9 +127,51 @@ export class MiniView implements AppView {
     this.ui.setSafeArea(top, bottom);
   }
 
+  /** 画布按 DPR 放大，逻辑坐标统一用 CSS px（与 IsoRenderer.resize 一致） */
+  setDpr(dpr: number): void {
+    this.dpr = Math.max(1, dpr);
+  }
+
   /** 广告开关（默认 false）：影响复活按钮文案，不改变发奖逻辑 */
   setAdEnabled(on: boolean): void {
     this.adEnabled = on;
+  }
+
+  // —— 隐私授权 / 法务文档 ——
+
+  /** 首次启动：只渲染隐私层，同意后才进入正常界面 */
+  setPrivacyOnly(on: boolean): void {
+    this.privacyOnly = on;
+  }
+
+  get privacyVisible(): boolean {
+    return this.privacyOpen;
+  }
+
+  showPrivacyGate(readOnly = false): void {
+    this.privacyOpen = true;
+    this.privacyReadOnly = readOnly;
+    this.privacyDoc = null;
+    this.privacyTip = '';
+  }
+
+  hidePrivacyGate(): void {
+    this.privacyOpen = false;
+    this.privacyDoc = null;
+    this.privacyTip = '';
+  }
+
+  /** 打开文档；readOnly=true 表示从开始页/暂停页进入（显示「关闭」），false 表示授权层内（显示「返回」） */
+  openPrivacyDoc(key: LegalDocKey, readOnly: boolean): void {
+    this.privacyOpen = true;
+    this.privacyReadOnly = readOnly;
+    this.privacyDoc = key;
+    this.privacyBlocks = legalBlocks(key);
+    this.ui.resetScroll('privacy-doc');
+  }
+
+  setPrivacyTip(text: string): void {
+    this.privacyTip = text;
   }
 
   // —— 触摸转发（返回 true = 被 UI 消费） ——
@@ -371,8 +425,18 @@ export class MiniView implements AppView {
   render(): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    // 隐私层可能先于 IsoRenderer 渲染（未同意时没有场景帧），这里自己保证 DPR 变换
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const ui = this.ui;
     ui.begin(ctx, this.vw, this.vh);
+
+    // 未同意隐私政策：只画授权层，不画首页/对局
+    if (this.privacyOnly) {
+      ui.ctx.fillStyle = COLOR.bg;
+      ui.ctx.fillRect(0, 0, this.vw, this.vh);
+      this.drawPrivacy();
+      return;
+    }
 
     if (this.startVisible) this.drawStart();
     else this.drawHud();
@@ -385,6 +449,10 @@ export class MiniView implements AppView {
     if (this.rankOpenFlag) this.drawRank();
     if (this.cardOpen) this.drawCardOverlay();
 
+    if (this.privacyOpen) {
+      this.drawPrivacy();
+      return;
+    }
     this.drawFloating();
   }
 
@@ -518,13 +586,31 @@ export class MiniView implements AppView {
       onTap: () => this.onStart(),
     });
     y += ui.px(66);
-    if (y < this.vh - ui.safeBottom - ui.px(24)) {
-      ui.text('按住屏幕蓄力，松手起跳', x + w / 2, this.vh - ui.safeBottom - ui.px(16), {
-        size: 10,
-        color: COLOR.faint,
-        align: 'center',
-      });
-    }
+
+    // 底部：操作提示 + 隐私政策 / 用户协议入口（热区 ≥44px）
+    const bottom = this.vh - ui.safeBottom;
+    ui.text('按住屏幕蓄力，松手起跳', x + w / 2, bottom - ui.px(46), {
+      size: 10,
+      color: COLOR.faint,
+      align: 'center',
+    });
+    ui.text('隐私政策', x + w / 2 - ui.px(46), bottom - ui.px(16), {
+      size: 11,
+      color: COLOR.dim,
+      align: 'center',
+    });
+    ui.text('·', x + w / 2, bottom - ui.px(16), { size: 11, color: COLOR.faint, align: 'center' });
+    ui.text('用户协议', x + w / 2 + ui.px(46), bottom - ui.px(16), {
+      size: 11,
+      color: COLOR.dim,
+      align: 'center',
+    });
+    ui.region('legal-privacy', { x: x + w / 2 - ui.px(86), y: bottom - ui.px(38), w: ui.px(84), h: ui.px(44) }, () =>
+      this.onOpenPrivacy(),
+    );
+    ui.region('legal-terms', { x: x + w / 2 + ui.px(2), y: bottom - ui.px(38), w: ui.px(84), h: ui.px(44) }, () =>
+      this.onOpenTerms(),
+    );
     void s;
   }
 
@@ -716,6 +802,174 @@ export class MiniView implements AppView {
     }
   }
 
+  // —— 隐私授权层 / 法务文档 ——
+
+  private drawPrivacy(): void {
+    const ui = this.ui;
+    ui.scrim(0.9);
+    const m = ui.px(12);
+    const w = Math.min(this.vw - m * 2, ui.px(430));
+    const x = (this.vw - w) / 2;
+    const top = ui.safeTop + ui.px(8);
+    const avail = this.vh - top - ui.safeBottom - ui.px(8);
+    // 授权层按内容收紧高度并居中；文档页占满可用高度（内部滚动）
+    const h = this.privacyDoc ? avail : Math.min(avail, ui.px(430));
+    const y = this.privacyDoc ? top : top + (avail - h) / 2;
+    const rect: Rect = { x, y, w, h };
+    ui.fillRound(rect, 'rgba(10,16,30,0.985)', ui.px(20));
+    ui.strokeRound(rect, COLOR.line, ui.px(20), 1);
+    if (this.privacyDoc) this.drawPrivacyDoc(rect);
+    else this.drawPrivacyGateBody(rect);
+  }
+
+  private drawPrivacyGateBody(rect: Rect): void {
+    const ui = this.ui;
+    const pad = ui.px(18);
+    const innerW = rect.w - pad * 2;
+    ui.text('隐私保护提示', rect.x + rect.w / 2, rect.y + ui.px(26), { size: 20, weight: 800, align: 'center' });
+
+    let cy = rect.y + ui.px(50);
+    for (const line of ui.wrap(PRIVACY_BRIEF, innerW, 12)) {
+      ui.text(line, rect.x + pad, cy, { size: 12, color: COLOR.dim });
+      cy += ui.px(19);
+    }
+    cy += ui.px(2);
+
+    const bw = (innerW - ui.px(8)) / 2;
+    ui.button('privacy-doc-privacy', { x: rect.x + pad, y: cy, w: bw, h: ui.px(44) }, '查看隐私政策', {
+      kind: 'ghost',
+      size: 13,
+      onTap: () => this.onOpenPrivacy(),
+    });
+    ui.button('privacy-doc-terms', { x: rect.x + pad + bw + ui.px(8), y: cy, w: bw, h: ui.px(44) }, '查看用户协议', {
+      kind: 'ghost',
+      size: 13,
+      onTap: () => this.onOpenTerms(),
+    });
+    cy += ui.px(56);
+
+    ui.text('同意后才会登录并进入游戏；主体信息为【待填】，上线前补齐。', rect.x + pad, cy, {
+      size: 10,
+      color: COLOR.faint,
+    });
+
+    if (this.privacyTip) {
+      let ty = cy + ui.px(18);
+      for (const line of ui.wrap(this.privacyTip, innerW, 11)) {
+        ui.text(line, rect.x + pad, ty, { size: 11, color: COLOR.danger });
+        ty += ui.px(16);
+      }
+    }
+
+    const ay = rect.y + rect.h - ui.px(56);
+    if (this.privacyReadOnly) {
+      ui.button('privacy-close', { x: rect.x + pad, y: ay, w: innerW, h: ui.px(46) }, '关闭', {
+        kind: 'primary',
+        onTap: () => this.onPrivacyClose(),
+      });
+    } else {
+      const half = (innerW - ui.px(10)) / 2;
+      ui.button('privacy-decline', { x: rect.x + pad, y: ay, w: half, h: ui.px(46) }, '不同意', {
+        kind: 'ghost',
+        onTap: () => this.onPrivacyDecline(),
+      });
+      ui.button(
+        'privacy-agree',
+        { x: rect.x + pad + half + ui.px(10), y: ay, w: half, h: ui.px(46) },
+        '同意并继续',
+        { kind: 'primary', size: 15, onTap: () => this.onPrivacyAgree() },
+      );
+    }
+  }
+
+  private drawPrivacyDoc(rect: Rect): void {
+    const ui = this.ui;
+    const pad = ui.px(16);
+    const key = this.privacyDoc;
+    if (!key) return;
+    ui.text(LEGAL_TITLES[key], rect.x + rect.w / 2, rect.y + ui.px(26), { size: 18, weight: 800, align: 'center' });
+    ui.text('与上线文档一致 · 主体信息【待填】', rect.x + rect.w / 2, rect.y + ui.px(46), {
+      size: 10,
+      color: COLOR.faint,
+      align: 'center',
+    });
+
+    const area: Rect = {
+      x: rect.x + pad,
+      y: rect.y + ui.px(58),
+      w: rect.w - pad * 2,
+      h: rect.h - ui.px(58) - ui.px(62),
+    };
+    const startY = ui.scrollTop('privacy-doc', area);
+    let cy = startY + ui.px(4);
+
+    const drawLines = (text: string, size: number, color: string, indent: number, lineH: number, weight = 400): void => {
+      const maxW = area.w - indent;
+      for (const line of ui.wrap(text, maxW, size, weight)) {
+        ui.text(line, area.x + indent, cy, { size, color, weight });
+        cy += ui.px(lineH);
+      }
+    };
+
+    for (const block of this.privacyBlocks) {
+      switch (block.kind) {
+        case 'h1':
+          cy += ui.px(6);
+          drawLines(block.text, 15, COLOR.primary, 0, 22, 800);
+          cy += ui.px(4);
+          break;
+        case 'h2':
+          cy += ui.px(8);
+          drawLines(block.text, 14, COLOR.text, 0, 20, 700);
+          cy += ui.px(2);
+          break;
+        case 'h3':
+          cy += ui.px(4);
+          drawLines(block.text, 12, COLOR.dim, 0, 18, 700);
+          break;
+        case 'quote':
+          drawLines(block.text, 11, COLOR.faint, ui.px(6), 17);
+          cy += ui.px(4);
+          break;
+        case 'li':
+          drawLines(`• ${block.text}`, 12, COLOR.dim, ui.px(4), 18);
+          break;
+        case 'row': {
+          const text = block.cells?.join(' · ') ?? block.text;
+          drawLines(text, 11, COLOR.faint, ui.px(2), 16);
+          break;
+        }
+        case 'hr':
+          ui.ctx.save();
+          ui.ctx.fillStyle = COLOR.line;
+          ui.ctx.fillRect(area.x, cy, area.w, 1);
+          ui.ctx.restore();
+          cy += ui.px(10);
+          break;
+        default:
+          drawLines(block.text, 12, COLOR.dim, 0, 18);
+          cy += ui.px(2);
+      }
+    }
+
+    const contentH = cy - startY;
+    ui.scrollEnd('privacy-doc', area, contentH);
+
+    const label = this.privacyReadOnly ? '关闭' : '返回';
+    ui.button(
+      'privacy-doc-back',
+      { x: rect.x + pad, y: rect.y + rect.h - ui.px(56), w: rect.w - pad * 2, h: ui.px(46) },
+      label,
+      {
+        kind: 'ghost',
+        onTap: () => {
+          if (this.privacyReadOnly) this.onPrivacyClose();
+          else this.privacyDoc = null;
+        },
+      },
+    );
+  }
+
   // —— 弹窗通用 ——
 
   private modal(rect: Rect, draw: (y: number, w: number) => void): void {
@@ -748,6 +1002,21 @@ export class MiniView implements AppView {
       ui.button('btn-restart', { x, y: by, w: cw, h: ui.px(46) }, '重新开始', { kind: 'ghost', onTap: () => this.onRestart() });
       by += ui.px(56);
       ui.button('btn-home', { x, y: by, w: cw, h: ui.px(46) }, '返回首页', { kind: 'ghost', onTap: () => this.onHome() });
+      // 设置入口：隐私政策 / 用户协议
+      const ly = rect.y + rect.h - ui.px(22);
+      ui.text('隐私政策', rect.x + rect.w / 2 - ui.px(46), ly, { size: 10, color: COLOR.faint, align: 'center' });
+      ui.text('·', rect.x + rect.w / 2, ly, { size: 10, color: COLOR.faint, align: 'center' });
+      ui.text('用户协议', rect.x + rect.w / 2 + ui.px(46), ly, { size: 10, color: COLOR.faint, align: 'center' });
+      ui.region(
+        'legal-privacy-pause',
+        { x: rect.x + rect.w / 2 - ui.px(86), y: ly - ui.px(22), w: ui.px(84), h: ui.px(44) },
+        () => this.onOpenPrivacy(),
+      );
+      ui.region(
+        'legal-terms-pause',
+        { x: rect.x + rect.w / 2 + ui.px(2), y: ly - ui.px(22), w: ui.px(84), h: ui.px(44) },
+        () => this.onOpenTerms(),
+      );
     });
   }
 
@@ -1224,4 +1493,11 @@ export class MiniView implements AppView {
   onRankTab: (tab: 'friend' | 'daily') => void = () => {};
   onCloseShop: () => void = () => {};
   onCloseRank: () => void = () => {};
+
+  // —— 隐私授权 / 法务文档 ——
+  onPrivacyAgree: () => void = () => {};
+  onPrivacyDecline: () => void = () => {};
+  onPrivacyClose: () => void = () => {};
+  onOpenPrivacy: () => void = () => {};
+  onOpenTerms: () => void = () => {};
 }
