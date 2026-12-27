@@ -9,7 +9,7 @@
  */
 
 import { checkVersion, requireUser } from '../auth.js';
-import { CONFIG_VERSION, exportTables } from '../config.js';
+import { CONFIG_VERSION, FLAGS, exportTables } from '../config.js';
 import { defaultContext } from '../context.js';
 import { fail, ok } from '../errors.js';
 import { AD_FALLBACK } from '../../../shared/adPolicy.js';
@@ -65,6 +65,8 @@ export async function main(event = {}, ctx = defaultContext) {
       adEnabled: ctx.adEnabled === true,
       adFallback: AD_FALLBACK,
       rankVerMaxAgeMs: 3600 * 1000,
+      // W6 远程开关（§12.2）：出问题可单点关闭商店/每日榜/宝箱，无需发版
+      flags: { ...FLAGS, adEnabled: ctx.adEnabled === true },
     },
   });
 }

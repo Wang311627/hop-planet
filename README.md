@@ -1,6 +1,6 @@
 # 跳跳星球（hop-planet）
 
-微信小游戏优先的跳跃游戏。当前里程碑：**W5 广告 + 榜单 + 解锁**。
+微信小游戏优先的跳跃游戏。当前里程碑：**W6 性能优化 + 提审准备**。
 
 ## 目录
 
@@ -62,6 +62,29 @@ seed、14 张表、存档与每日次数全部来自服务端；服务端不可�
   主题/角色资源走分包 `sub_theme`（容器内 `wx.loadSubpackage` 以 Mock 分块加载，
   单帧阻塞 < 16ms）。
 
+### W6：性能优化 + 提审准备
+
+- **性能（浏览器近似）**：`tools/perf-measure.mjs` 用 Chrome + CDP CPU 降频跑真实玩法，
+  采集 fps / p95 帧时间 / Canvas DrawCall / JS 堆 / 首屏；报告 `docs/w6-perf-report.md`。
+  本轮优化：星空 70 次 fill → 2 次批次绘制、Perfect 8 条星芒合并 1 次 stroke、
+  平台视口剔除 + 远景只画顶面（DrawCall 峰值 121 → 34）。
+- **包体**：`tools/build-minigame.mjs` 产出 `minigame/js/main.js`，按 `shared/budget.js`
+  门禁（主包 3.2MB / `sub_theme` 1MB）；实测 0.14MB / 0.67KB，见 `docs/w6-package-report.md`。
+- **小游戏工程**：`minigame/`（`game.js`、`game.json`、`project.config.json`、`adapter/`、
+  `open-data-domain/`、`sub_theme/`）。**未用微信开发者工具打包，HUD 仍为 DOM，需 Canvas 化**。
+- **真机矩阵**：`tools/device-matrix.mjs` 用 6 档视口 + CPU/网络降频跑 6×4 项，
+  报告 `docs/w6-device-matrix.md`（近似 6/6，通过不等于真机通过）。
+- **合规**：`docs/w6-compliance-checklist.md`（15 项）、`docs/wechat-launch-todo.md`（上线待办）。
+- 远程开关：`config` / `login` 下发 `features.flags`（adEnabled / shopEnabled / rankDaily /
+  maintenance / chestEnabled），客户端据此隐藏入口、维护拦截。
+
+```bash
+node tools/build-minigame.mjs          # 小游戏包体门禁（minigame/js + build-report.json）
+npm i puppeteer-core --prefix /tmp/verify
+PUPPETEER_DIR=/tmp/verify node tools/perf-measure.mjs    # 性能测量
+PUPPETEER_DIR=/tmp/verify node tools/device-matrix.mjs   # 真机矩阵近似
+```
+
 ### 测试与门禁
 
 ```bash
@@ -114,9 +137,11 @@ node tools/verify-shared.mjs
    主域只通过 `wx.getOpenDataContext().postMessage` 通信。
 6. 广告：把 `adVerify` 的 nonce 换成微信激励视频服务端回调凭证（W5）。
 
-## 未完成（W5+）
+## 未完成（W6）
 
-- 真实广告 SDK 回调凭证与发奖闭环（当前 nonce 为本地证明）。
-- 每日榜 Top100 定时快照（接口已返回，当前按 `runs` 实时聚合）。
-- 好友榜（开放数据域）、商店购买、支付与退款、埋点上报落库。
-- 云开发数据库替换内存实现（方法签名已对齐，见 `server/src/store.js`）。
+- **小游戏 UI 层（DOM → Canvas）**：HUD/商店/榜单仍是 DOM，`minigame/game.js` 仅入口、
+  触摸与分包适配；这是提审前最大的一项开发工作。
+- 微信开发者工具打包与真机 `.wxapkg`、真机性能/内存/发热/弱网数据（本环境无工具与真机）。
+- 真实广告位 adUnitId 与流量主开通（`flags.adEnabled` 默认 false，广告不发奖）。
+- 云开发数据库/定时器/鉴权替换本地内存实现（方法签名已对齐，见 `server/src/store.js`）。
+- 版号/软著/备案、隐私协议、实名与防沉迷（需主体、法务与平台账号）。

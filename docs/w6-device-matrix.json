@@ -1,0 +1,110 @@
+{
+  "generatedAt": "2026-12-27T07:26:57.019Z",
+  "environment": "Chrome headless：视口 + CPU/网络降频近似，非真机",
+  "rows": [
+    {
+      "id": "ios-low",
+      "name": "iOS 低端近似",
+      "device": "iPhone 8 / SE2",
+      "viewport": "375×667",
+      "cpuThrottle": 6,
+      "items": {
+        "enter": true,
+        "finish": true,
+        "result": true,
+        "noError": true
+      },
+      "readyMs": 655,
+      "errors": [],
+      "offlineOk": null
+    },
+    {
+      "id": "ios-high",
+      "name": "iOS 中高端近似",
+      "device": "iPhone 13+",
+      "viewport": "390×844",
+      "cpuThrottle": 1,
+      "items": {
+        "enter": true,
+        "finish": true,
+        "result": true,
+        "noError": true
+      },
+      "readyMs": 176,
+      "errors": [],
+      "offlineOk": null
+    },
+    {
+      "id": "android-low",
+      "name": "Android 低端近似",
+      "device": "骁龙 6xx / 天玑 700",
+      "viewport": "360×800",
+      "cpuThrottle": 6,
+      "items": {
+        "enter": true,
+        "finish": true,
+        "result": true,
+        "noError": true
+      },
+      "readyMs": 637,
+      "errors": [],
+      "offlineOk": null
+    },
+    {
+      "id": "android-high",
+      "name": "Android 中高端近似",
+      "device": "骁龙 8 系",
+      "viewport": "412×915",
+      "cpuThrottle": 1,
+      "items": {
+        "enter": true,
+        "finish": true,
+        "result": true,
+        "noError": true
+      },
+      "readyMs": 209,
+      "errors": [],
+      "offlineOk": null
+    },
+    {
+      "id": "tablet",
+      "name": "平板 / 长屏近似",
+      "device": "iPad / 20:9",
+      "viewport": "768×1024",
+      "cpuThrottle": 2,
+      "items": {
+        "enter": true,
+        "finish": true,
+        "result": true,
+        "noError": true
+      },
+      "readyMs": 274,
+      "errors": [],
+      "offlineOk": null
+    },
+    {
+      "id": "network",
+      "name": "弱网 + 断网",
+      "device": "4G / 200kbps / 断网",
+      "viewport": "375×667",
+      "cpuThrottle": 4,
+      "items": {
+        "enter": true,
+        "finish": true,
+        "result": true,
+        "noError": true
+      },
+      "readyMs": 7584,
+      "errors": [],
+      "offlineOk": true
+    }
+  ],
+  "pending": [
+    "iOS 低端：Instruments 内存曲线（60 层长局）、首屏时间、闪退",
+    "iOS 中高端：真实 60fps、刘海安全区（env(safe-area-inset-*)）",
+    "Android 低端：是否触发 §12.1 L2/L3 降级、GC 卡顿（Perfetto）",
+    "Android 中高端：高刷 120Hz、发热降频",
+    "异形屏/平板：判定基准是否随屏宽漂移（750 基准逐帧抽样）",
+    "弱网：200kbps 首屏重试、断网可玩与联网补推（微信开发者工具弱网模拟 + 真机）"
+  ]
+}

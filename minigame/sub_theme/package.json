@@ -1,0 +1,5 @@
+{
+  "name": "hop-planet-sub-theme",
+  "version": 1,
+  "note": "WeChat 分包资源目录；构建脚本按此目录统计 sub_theme 体积"
+}

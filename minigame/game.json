@@ -1,0 +1,23 @@
+{
+  "deviceOrientation": "portrait",
+  "showStatusBar": false,
+  "networkTimeout": {
+    "request": 8000,
+    "connectSocket": 8000,
+    "uploadFile": 8000,
+    "downloadFile": 8000
+  },
+  "subpackages": [
+    {
+      "name": "sub_theme",
+      "root": "sub_theme/"
+    }
+  ],
+  "openDataContext": "open-data-domain",
+  "resizable": false,
+  "lockStepOptions": {
+    "gameTick": 0,
+    "heartbeatTick": 0,
+    "errorTimeout": 0
+  }
+}

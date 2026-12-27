@@ -17,6 +17,7 @@ import { getTables, bundleFromServerTables } from './core/tables';
 import { dateKeyCN, deriveSeed, seedHex } from './core/rng';
 import { canOfferRevive } from './core/revive';
 import { mergeSelfRank, rankVerFor } from './core/rank';
+import { FrameWindow } from './core/perf';
 import { Profile } from './core/profile';
 import { isMilestone, nextMilestone } from './core/milestones';
 import { ACHIEVEMENTS, ROLES, THEMES, THEME_COLORS, rewardText } from './core/catalog';
@@ -88,10 +89,16 @@ async function boot(): Promise<void> {
     daily.dateKey,
   );
   if (serverProfile) profile.hydrateFromServer(serverProfile);
+  // W6 远程开关：维护中只提示；关闭商店/每日榜则隐藏入口（§12.2）
+  const flags = features.flags;
+  document.getElementById('btn-shop')?.classList.toggle('hidden', flags?.shopEnabled === false);
+  document.getElementById('btn-rank')?.classList.toggle('hidden', flags?.rankDaily === false);
   if (!daily.local) profile.syncDaily(daily.dateKey, daily.used, daily.limit);
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new IsoRenderer(canvas, tables);
+  // W6：最近 600 帧（约 10s@60fps）的性能窗口
+  const perfWindow = new FrameWindow(600);
   const camera = new CameraRig();
   const sfx = new Sfx(tables);
   sfx.setEnabled(profile.sfx);
@@ -762,6 +769,10 @@ async function boot(): Promise<void> {
   }
 
   async function openShop(): Promise<void> {
+    if (features.flags?.shopEnabled === false) {
+      hud.toast('商店暂未开放');
+      return;
+    }
     // 分包加载（真实 wx.loadSubpackage / 容器内 Mock）：打开商店时懒加载，避免首屏卡顿
     if (!subResult) {
       const pendingText = '分包加载中…';
@@ -850,6 +861,10 @@ async function boot(): Promise<void> {
   }
 
   async function openRank(tab: 'friend' | 'daily'): Promise<void> {
+    if (features.flags?.rankDaily === false) {
+      hud.toast('排行榜暂未开放');
+      return;
+    }
     meta.showRank();
     await renderRank(tab);
   }
@@ -960,6 +975,10 @@ async function boot(): Promise<void> {
   }
 
   async function startRun(): Promise<void> {
+    if (features.flags?.maintenance) {
+      hud.toast('服务器维护中，请稍后再试');
+      return;
+    }
     // 每日挑战次数由服务端扣减（login.dailyEnter），第 4 次返回 4001
     let enter: { code: number; daily?: DailyInfo; message?: string } | null = null;
     try {
@@ -1156,6 +1175,7 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     const dt = Math.max(0, Math.min(50, now - last));
     last = now;
+    perfWindow.push(dt);
 
     if (hitStopMs > 0) {
       hitStopMs = Math.max(0, hitStopMs - dt);
@@ -1193,6 +1213,7 @@ async function boot(): Promise<void> {
   console.info(
     `[boot] 可交互耗时 ${bootMs.toFixed(1)}ms · seed ${seedHex(daily.seed)}${daily.local ? '（本地派生，待服务端下发）' : ''}`,
   );
+  document.body.dataset.bootMs = bootMs.toFixed(1);
   document.body.dataset.ready = '1';
 
   // 仅开发环境暴露调试句柄，便于自动化验收（build 不会包含）
@@ -1230,6 +1251,19 @@ async function boot(): Promise<void> {
       getSubResult: () => subResult,
       getUid: () => myUid,
       getRankTab: () => rankTab,
+      // W6 性能钩子（仅 DEV）：帧率/帧时间 p95/DrawCall 峰值/JS 堆
+      getPerf: () => ({
+        ...perfWindow.summary(),
+        drawCalls: renderer.getDrawCalls().frame,
+        maxDrawCalls: renderer.getDrawCalls().max,
+        heapBytes:
+          (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
+      }),
+      getDrawSections: () => renderer.getDrawCalls(),
+      resetPerf: () => {
+        perfWindow.reset();
+        renderer.resetDrawCallPeak();
+      },
     };
   }
 }

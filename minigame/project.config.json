@@ -1,0 +1,19 @@
+{
+  "description": "跳跳星球（微信小游戏）",
+  "appid": "touristappid",
+  "projectname": "hop-planet",
+  "compileType": "game",
+  "libVersion": "3.4.10",
+  "miniprogramRoot": "./",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": false,
+    "minified": true,
+    "autoAudits": false,
+    "uglifyFileName": true,
+    "checkInvalidKey": true
+  },
+  "condition": {}
+}

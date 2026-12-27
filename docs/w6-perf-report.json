@@ -1,0 +1,72 @@
+{
+  "generatedAt": "2026-12-27T07:21:05.793Z",
+  "url": "http://localhost:5173/",
+  "environment": "Chrome headless + CDP Emulation.setCPUThrottlingRate（非真机）",
+  "viewport": "375×667 @2x（iPhone 8 逻辑分辨率）",
+  "thresholds": {
+    "fps": 30,
+    "heapMB": 250,
+    "drawCalls": 40,
+    "bootMs": 2500
+  },
+  "rows": [
+    {
+      "scenario": "桌面基线（无降频）",
+      "cpuThrottle": 1,
+      "note": "参考值，不代表低端机",
+      "frames": 600,
+      "fps": 60.00180005400161,
+      "avgMs": 16.66616666666667,
+      "p95Ms": 16.700000000000728,
+      "maxMs": 16.80000000000109,
+      "drawCalls": 25,
+      "maxDrawCalls": 35,
+      "heapBytes": 4783192,
+      "jsHeapMB": 3.5,
+      "domNodes": 7778,
+      "bootMs": 72.7,
+      "pass": true
+    },
+    {
+      "scenario": "中端近似（4× CPU 降频）",
+      "cpuThrottle": 4,
+      "note": "≈ 骁龙 6xx / 天玑 700 档",
+      "frames": 600,
+      "fps": 55.386830857849695,
+      "avgMs": 18.054833333333335,
+      "p95Ms": 33.29999999999927,
+      "maxMs": 33.400000000001455,
+      "drawCalls": 28,
+      "maxDrawCalls": 35,
+      "heapBytes": 5549649,
+      "jsHeapMB": 4.3,
+      "domNodes": 7165,
+      "bootMs": 58.2,
+      "pass": true
+    },
+    {
+      "scenario": "低端近似（6× CPU 降频）",
+      "cpuThrottle": 6,
+      "note": "W6 验收口径：≥30fps",
+      "frames": 266,
+      "fps": 40.40588163810912,
+      "avgMs": 24.74887218045113,
+      "p95Ms": 33.40000000000009,
+      "maxMs": 50,
+      "drawCalls": 28,
+      "maxDrawCalls": 34,
+      "heapBytes": 5195781,
+      "jsHeapMB": 3.8,
+      "domNodes": 2490,
+      "bootMs": 46,
+      "pass": true
+    }
+  ],
+  "pending": [
+    "iPhone 8 / SE2 真机 60 层长局内存曲线（Instruments）",
+    "Android 千元机 GC 卡顿与发热（Perfetto / Android Studio）",
+    "真机 DrawCall 需在微信开发者工具 Performance 面板复测（Canvas2D 命令数仅为近似）",
+    "刘海/挖孔安全区与 20:9 长屏判定基准漂移",
+    "弱网（200kbps）首屏与断网重连补推"
+  ]
+}

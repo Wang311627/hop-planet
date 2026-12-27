@@ -1,0 +1,81 @@
+{
+  "generatedAt": "2026-12-27T07:28:24.398Z",
+  "gateway": "pass",
+  "mainBytes": 142749,
+  "subThemeBytes": 691,
+  "openDataBytes": 3772,
+  "files": [
+    {
+      "path": "adapter/wx-canvas.js",
+      "bytes": 1453
+    },
+    {
+      "path": "build-report.json",
+      "bytes": 1766
+    },
+    {
+      "path": "css/main.css",
+      "bytes": 13733
+    },
+    {
+      "path": "game.js",
+      "bytes": 1871
+    },
+    {
+      "path": "game.json",
+      "bytes": 434
+    },
+    {
+      "path": "js/main.js",
+      "bytes": 123074
+    },
+    {
+      "path": "open-data-domain/game.js",
+      "bytes": 205
+    },
+    {
+      "path": "open-data-domain/game.json",
+      "bytes": 64
+    },
+    {
+      "path": "open-data-domain/index.js",
+      "bytes": 3503
+    },
+    {
+      "path": "project.config.json",
+      "bytes": 418
+    },
+    {
+      "path": "sub_theme/manifest.json",
+      "bytes": 549
+    },
+    {
+      "path": "sub_theme/package.json",
+      "bytes": 142
+    }
+  ],
+  "budget": {
+    "ok": true,
+    "items": [
+      {
+        "name": "主包",
+        "bytes": 142749,
+        "limit": 3355443,
+        "target": 2694840,
+        "ok": true
+      },
+      {
+        "name": "sub_theme",
+        "bytes": 691,
+        "limit": 1048576,
+        "ok": true
+      }
+    ],
+    "message": "主包 0.14MB / 上限 3.20MB（目标 2.57MB） 通过；sub_theme 0.00MB / 上限 1.00MB 通过"
+  },
+  "notes": [
+    "测量的产物 = client/src 的 IIFE 单包 + 小游戏壳工程（无引擎运行时、无图集）",
+    "目标 2.57MB 的主包预算按 Cocos 引擎 1.28MB + 图集 0.62MB + 音效等计算，当前仓库未包含这些资源",
+    "未使用微信开发者工具，未生成 .wxapkg；真机包体积需在开发者工具中复测"
+  ]
+}

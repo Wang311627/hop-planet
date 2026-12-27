@@ -19,6 +19,14 @@ export interface AdFallbackRule {
 export interface Features {
   adEnabled: boolean;
   adFallback: Record<'revive' | 'double' | 'dailyRetry', AdFallbackRule>;
+  /** W6 远程开关（§12.2）：出问题可单点关闭，不必发版 */
+  flags?: {
+    adEnabled: boolean;
+    shopEnabled: boolean;
+    rankDaily: boolean;
+    maintenance: boolean;
+    chestEnabled: boolean;
+  };
 }
 
 export interface DailyInfo {

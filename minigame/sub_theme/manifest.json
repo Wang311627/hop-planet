@@ -1,0 +1,10 @@
+{
+  "name": "sub_theme",
+  "version": 1,
+  "note": "默认主题「苔原」为程序化调色，不占资源；以下三套主题仅存配色与渐变参数，真机可替换为背景图，上限 1MB",
+  "themes": [
+    { "id": "theme_02", "name": "熔岩", "unlockLayers": 20, "colors": ["#E2603C", "#7A1F12", "#120806"] },
+    { "id": "theme_03", "name": "深海", "unlockLayers": 40, "colors": ["#2E7FB8", "#123A5C", "#050B14"] },
+    { "id": "theme_04", "name": "虚空", "unlockLayers": 60, "colors": ["#7A5CD6", "#2A1A55", "#07040F"] }
+  ]
+}

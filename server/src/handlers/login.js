@@ -12,6 +12,7 @@ import { checkVersion, tokenFor, uidFromLoginKey } from '../auth.js';
 import { defaultContext } from '../context.js';
 import { fail, ok } from '../errors.js';
 import { AD_FALLBACK } from '../../../shared/adPolicy.js';
+import { FLAGS } from '../config.js';
 import { applyAchievements, achievementBoard } from '../achievements.js';
 
 export async function main(event = {}, ctx = defaultContext) {
@@ -77,6 +78,7 @@ export async function main(event = {}, ctx = defaultContext) {
     features: {
       adEnabled: ctx.adEnabled === true,
       adFallback: AD_FALLBACK,
+      flags: { ...FLAGS, adEnabled: ctx.adEnabled === true },
     },
     daily: {
       dateKey: daily.dateKey,

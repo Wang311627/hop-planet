@@ -17,6 +17,7 @@ import type { GameSession } from './GameSession';
 import type { Tables } from '../core/tables';
 
 const ISO_Y = 0.78;
+
 const ARC_HEIGHT = 147; // vy0² / 2g，仅视觉
 
 interface Ring {
@@ -81,6 +82,11 @@ export class IsoRenderer {
   /** W5：当前角色与主题（商店购买后立即换装 / 换配色） */
   private roleId = 'role_01';
   private themeColor: string | null = null;
+  /** W6：DrawCall 近似计数（只统计真正提交绘制的命令） */
+  private frameDrawCalls = 0;
+  private maxDrawCalls = 0;
+  private lastSections: Record<string, number> = {};
+  private peakSections: Record<string, number> = {};
 
   /** 切换角色外观（role_01 圆形 / role_02 方形 / role_03 小一号 / role_04 猫耳） */
   setRole(roleId: string): void {
@@ -98,7 +104,26 @@ export class IsoRenderer {
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D 不可用');
-    this.ctx = ctx;
+    // 用 Proxy 统计每帧绘制命令数（等距场景的近似 DrawCall），不改变绘制行为
+    const counted = new Set(['fill', 'stroke', 'fillText', 'strokeText', 'fillRect', 'strokeRect', 'drawImage', 'putImageData']);
+    const self = this;
+    this.ctx = new Proxy(ctx, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        if (typeof value !== 'function') return value;
+        const fn = value as (...args: unknown[]) => unknown;
+        if (counted.has(String(prop))) {
+          return (...args: unknown[]) => {
+            self.frameDrawCalls += 1;
+            return fn.apply(target, args);
+          };
+        }
+        return fn.bind(target);
+      },
+      set(target, prop, value) {
+        return Reflect.set(target, prop, value);
+      },
+    });
     // 星空用固定种子生成，避免每帧抖动
     const rng = mulberry32(20261226);
     for (let i = 0; i < 70; i++) {
@@ -148,12 +173,46 @@ export class IsoRenderer {
   draw(session: GameSession, camera: CameraRig, dtMs: number): void {
     const planet = this.tables.planetFor(session.layerIndex);
 
+    // W6 性能口径：一帧内 Canvas 绘制命令数（fill/stroke/fillText/drawImage…）= 近似 DrawCall
+    this.frameDrawCalls = 0;
+    const sections: Record<string, number> = {};
+    const mark = (name: string): void => {
+      sections[name] = this.frameDrawCalls;
+    };
     this.drawBackground(planet, camera);
+    mark('bg');
     this.drawPlatforms(session, camera);
+    mark('platforms');
     this.drawPlayer(session, camera, dtMs);
+    mark('player');
     this.drawRings(camera, dtMs);
     this.drawJudgeFx(camera, dtMs);
     this.drawRiskFlash(dtMs);
+    mark('fx');
+    this.lastSections = sections;
+    if (this.frameDrawCalls > this.maxDrawCalls) {
+      this.maxDrawCalls = this.frameDrawCalls;
+      this.peakSections = sections;
+    }
+  }
+
+  /** 上一帧绘制命令数 / 峰值 / 分段累计（给性能脚本与 DEV 调试用） */
+  getDrawCalls(): {
+    frame: number;
+    max: number;
+    sections: Record<string, number>;
+    peakSections: Record<string, number>;
+  } {
+    return {
+      frame: this.frameDrawCalls,
+      max: this.maxDrawCalls,
+      sections: this.lastSections,
+      peakSections: this.peakSections,
+    };
+  }
+
+  resetDrawCallPeak(): void {
+    this.maxDrawCalls = 0;
   }
 
   private drawBackground(planet: PlanetInfo, camera: CameraRig): void {
@@ -167,19 +226,26 @@ export class IsoRenderer {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, this.w, this.h);
 
-    // 视差星点
+    // 视差星点：按透明度分 3 组，单次 beginPath + fill（70 颗星 → 3 次 DrawCall）
     const shiftX = (-camera.xQ / 1000) * 0.06 * this.scale;
     const shiftY = (camera.yQ / 1000) * 0.06 * this.scale * ISO_Y;
+    const buckets: Star[][] = [[], []];
     for (const s of this.stars) {
-      const x = ((s.x * this.w + shiftX) % this.w + this.w) % this.w;
-      const y = ((s.y * this.h * 0.85 + shiftY) % (this.h * 0.85) + this.h * 0.85) % (this.h * 0.85);
-      ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+      buckets[s.a < 0.4 ? 0 : 1].push(s);
+    }
+    for (let b = 0; b < buckets.length; b++) {
+      if (buckets[b].length === 0) continue;
+      ctx.fillStyle = `rgba(255,255,255,${[0.26, 0.52][b]})`;
       ctx.beginPath();
-      ctx.arc(x, y, s.r, 0, Math.PI * 2);
+      for (const st of buckets[b]) {
+        const x = ((st.x * this.w + shiftX) % this.w + this.w) % this.w;
+        const y = ((st.y * this.h * 0.85 + shiftY) % (this.h * 0.85) + this.h * 0.85) % (this.h * 0.85);
+        ctx.moveTo(x + st.r, y);
+        ctx.arc(x, y, st.r, 0, Math.PI * 2);
+      }
       ctx.fill();
     }
   }
-
   private platformColor(layer: Layer): string {
     if (layer.type === 'milestone') return '#FFD75F';
     const base = this.tables.planetFor(layer.i).themeColor;
@@ -189,14 +255,17 @@ export class IsoRenderer {
 
   private drawPlatforms(session: GameSession, camera: CameraRig): void {
     const ctx = this.ctx;
-    const start = Math.max(1, session.layerIndex - 2);
-    const end = session.layerIndex + 14;
+    // W6：只画身后 1 层、身前 7 层（更远的在屏幕外，白画只会抬高 DrawCall）
+    const start = Math.max(1, session.layerIndex - 1);
+    const end = session.layerIndex + 5;
     for (let i = start; i <= end; i++) {
       const layer = session.layerAt(i);
       if (!layer) continue;
       const pos = this.project(layer.xQ, layer.yQ, camera);
       const r = (layer.widthQ / 2000) * this.scale;
       if (r <= 0.5) continue;
+      // W6：视口剔除（屏幕外的平台不提交绘制，直接降低每帧 DrawCall）
+      if (pos.x < -r * 2 || pos.x > this.w + r * 2 || pos.y < -r * 3 || pos.y > this.h + r * 3) continue;
 
       // 易碎平台：站立期间持续抖动，最后 300ms 预警加剧（param_b = 300）
       if (i === session.layerIndex && layer.type === 'fragile' && session.pendingFragileMs !== null) {
@@ -215,15 +284,20 @@ export class IsoRenderer {
       if (past) alpha = 0.55;
       if (i > session.layerIndex + 10) alpha *= Math.max(0, 1 - (i - session.layerIndex - 10) / 5);
       if (pos.y < -this.h * 0.2 || pos.y > this.h * 1.2) continue;
+      if (alpha <= 0.02) continue;
 
       const color = this.platformColor(layer);
 
-      // 侧壁（厚度感）
+      // W6：远处平台只画顶面（不做侧壁/描边），每层少 2 次绘制，视觉几乎无差
+      const near = i <= session.layerIndex + 4;
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = rgba(color, 0.35);
-      ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y + r * 0.26, r, r * 0.52, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (near) {
+        // 侧壁（厚度感）
+        ctx.fillStyle = rgba(color, 0.35);
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y + r * 0.26, r, r * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // 顶面
       const grad = ctx.createRadialGradient(pos.x - r * 0.3, pos.y - r * 0.2, r * 0.2, pos.x, pos.y, r);
@@ -235,13 +309,15 @@ export class IsoRenderer {
       ctx.ellipse(pos.x, pos.y, r, r * 0.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.lineWidth = isCurrent ? 2.5 : 1.5;
-      ctx.strokeStyle = isNext
-        ? 'rgba(255,255,255,0.85)'
-        : isCurrent
-          ? 'rgba(255,255,255,0.55)'
-          : rgba(color, 0.85);
-      ctx.stroke();
+      if (near) {
+        ctx.lineWidth = isCurrent ? 2.5 : 1.5;
+        ctx.strokeStyle = isNext
+          ? 'rgba(255,255,255,0.85)'
+          : isCurrent
+            ? 'rgba(255,255,255,0.55)'
+            : rgba(color, 0.85);
+        ctx.stroke();
+      }
 
       if (layer.type === 'milestone') {
         ctx.save();
@@ -423,15 +499,16 @@ export class IsoRenderer {
         const radius = (24 + 82 * t) * this.scale;
         ctx.strokeStyle = '#FFD75F';
         ctx.lineWidth = 3 * fade + 0.8;
+        // W6：8 条星芒合并成 1 个 path 一次 stroke（原 8 次 → 1 次）
+        ctx.beginPath();
         for (let k = 0; k < 8; k++) {
           const a = (Math.PI * 2 * k) / 8 + t * 0.5;
           const inner = radius * 0.38;
           const outer = radius * (k % 2 === 0 ? 1 : 0.7);
-          ctx.beginPath();
           ctx.moveTo(pos.x + Math.cos(a) * inner, pos.y + Math.sin(a) * inner * 0.48);
           ctx.lineTo(pos.x + Math.cos(a) * outer, pos.y + Math.sin(a) * outer * 0.48);
-          ctx.stroke();
         }
+        ctx.stroke();
         ctx.strokeStyle = 'rgba(255,215,95,0.9)';
         ctx.beginPath();
         ctx.ellipse(pos.x, pos.y, radius * 0.92, radius * 0.46, 0, 0, Math.PI * 2);

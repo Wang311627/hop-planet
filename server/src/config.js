@@ -58,3 +58,11 @@ export function exportTables() {
 }
 
 export const MIN_CLIENT_VERSION = '0.4.0';
+
+/** W6 远程开关（§12.2）：四个上线开关，默认全开业务、关广告/维护 */
+export const FLAGS = {
+  shopEnabled: process.env.HOP_SHOP_ENABLED !== '0',
+  rankDaily: process.env.HOP_RANK_DAILY !== '0',
+  maintenance: process.env.HOP_MAINTENANCE === '1',
+  chestEnabled: process.env.HOP_CHEST_ENABLED === '1',
+};
