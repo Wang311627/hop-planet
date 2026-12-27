@@ -1,15 +1,16 @@
 /**
  * 基础 UI（DOM 版 HUD）
  *
- * 对应技术方案 §3 的 UILayer：HUD(分数/层数/连击/金币) + ChargeBar + JudgeTips
- * + ReviveDialog(本版未接广告，先不弹) + ResultDialog。
- * 迁移 Cocos 时本文件整体由 UIManager 替换，业务数据仍来自 SessionSnapshot。
+ * 对应技术方案 §3 的 UILayer：HUD + ChargeBar + JudgeTips + ReviveDialog + ResultDialog。
+ * W3b 按《用户喜爱度功能规划》补齐：今日星球卡、6 星球点亮、新手引导、连击里程碑、
+ * 失败归因、高光战绩卡、暂停信息、本地开关。迁移 Cocos 时整体由 UIManager 替换。
  */
 
 import type { JudgeOutput } from '../core/judge';
 import type { Tables } from '../core/tables';
 import type { Layer, SessionSnapshot } from '../core/types';
 import type { GameSession, RunResult } from '../game/GameSession';
+import { nextMilestone } from '../core/milestones';
 import { seedHex } from '../core/rng';
 
 const TIER_LABEL: Record<string, string> = {
@@ -30,6 +31,33 @@ export interface HudCallbacks {
   onRevive: () => void;
   onReviveSkip: () => void;
   onToggleSound: () => void;
+  onToggleHaptic: () => void;
+  /** 高光战绩卡 */
+  onShareCard: () => void;
+  onShuffleQuip: () => void;
+  onSaveCard: () => void;
+  onCloseCard: () => void;
+}
+
+export interface HomeMeta {
+  dateKey: string;
+  seedHex: string;
+  best: number;
+  left: number;
+  countdown: string;
+  bestLayers: number;
+  bestCombo: number;
+  runs: number;
+  planets: { name: string; from: number; color: string; lit: boolean }[];
+}
+
+export interface ResultExtras {
+  /** 已转义的本地 HTML（归因文案） */
+  attrHtml: string;
+  comfort: string;
+  nextText: string;
+  dailyText: string;
+  dailyBeat: boolean;
 }
 
 function el<T extends HTMLElement>(id: string): T {
@@ -51,16 +79,27 @@ export class Hud {
   private tipEl = el('judge-tip');
   private toastEl = el('toast');
   private debugEl = el('debug');
+  private nextEl = el('hud-next');
+  private chargeHintEl = el('charge-hint');
 
   private startOverlay = el('overlay-start');
   private pauseOverlay = el('overlay-pause');
   private resultOverlay = el('overlay-result');
   private reviveOverlay = el('overlay-revive');
+  private cardOverlay = el('overlay-card');
   private soundBtn = el('btn-sound');
+  private pillSfx = el('pill-sfx');
+  private pillHaptic = el('pill-haptic');
+
+  private guideEl = el('guide');
+  private guideTextEl = el('guide-text');
+  private milestoneEl = el('milestone');
+  private cardCanvas = el<HTMLCanvasElement>('card-canvas');
 
   private dots: HTMLElement[] = [];
   private tipTimer = 0;
   private toastTimer = 0;
+  private milestoneTimer = 0;
   private lastJudge: { tier: string; errQ: number } | null = null;
   private debugOn = false;
 
@@ -82,7 +121,13 @@ export class Hud {
     el('btn-result-home').addEventListener('click', () => this.cb.onHome());
     el('btn-revive').addEventListener('click', () => this.cb.onRevive());
     el('btn-revive-skip').addEventListener('click', () => this.cb.onReviveSkip());
+    el('btn-share').addEventListener('click', () => this.cb.onShareCard());
+    el('btn-card-shuffle').addEventListener('click', () => this.cb.onShuffleQuip());
+    el('btn-card-save').addEventListener('click', () => this.cb.onSaveCard());
+    el('btn-card-close').addEventListener('click', () => this.cb.onCloseCard());
     this.soundBtn.addEventListener('click', () => this.cb.onToggleSound());
+    this.pillSfx.addEventListener('click', () => this.cb.onToggleSound());
+    this.pillHaptic.addEventListener('click', () => this.cb.onToggleHaptic());
   }
 
   toggleDebug(): void {
@@ -91,17 +136,48 @@ export class Hud {
   }
 
   showStart(seed: number, dateKey: string): void {
-    el('start-seed').textContent = `seed ${seedHex(seed)} · ${dateKey}${''}`;
+    el('start-seed').textContent = `seed ${seedHex(seed)} · ${dateKey}`;
     this.startOverlay.classList.remove('hidden');
     this.pauseOverlay.classList.add('hidden');
     this.resultOverlay.classList.add('hidden');
+    this.reviveOverlay.classList.add('hidden');
+    this.cardOverlay.classList.add('hidden');
+    this.guideEl.classList.add('hidden');
+    this.milestoneEl.classList.add('hidden');
+  }
+
+  /** 首页信息：今日星球卡 + 6 星球点亮 + 个人纪录 */
+  setHomeMeta(m: HomeMeta): void {
+    el('daily-date').textContent = m.dateKey;
+    el('daily-best').textContent = String(m.best);
+    el('daily-left').textContent = String(m.left);
+    el('daily-countdown').textContent = m.countdown;
+    el('best-line').textContent =
+      m.runs > 0
+        ? `最高 ${m.best} 分 · 最远 ${m.bestLayers} 层 · 最高 ${m.bestCombo} 连 · 已玩 ${m.runs} 局`
+        : '第一局会记录在这里';
+    el('planets').innerHTML = m.planets
+      .map(
+        (p) => `
+        <div class="planet-item${p.lit ? ' lit' : ''}">
+          <span class="dot"${p.lit ? ` style="background:${p.color}"` : ''}></span>
+          <span class="pname">${p.name.replace('星', '')}</span>
+          <span class="pstate">${p.lit ? '已点亮' : `${p.from}层`}</span>
+        </div>`,
+      )
+      .join('');
+  }
+
+  setCountdown(text: string): void {
+    el('daily-countdown').textContent = text;
   }
 
   hideStart(): void {
     this.startOverlay.classList.add('hidden');
   }
 
-  showPause(): void {
+  showPause(sub: string): void {
+    el('pause-sub').textContent = sub;
     this.pauseOverlay.classList.remove('hidden');
   }
 
@@ -129,9 +205,43 @@ export class Hud {
     this.soundBtn.textContent = on ? '♪' : '×';
     this.soundBtn.classList.toggle('muted', !on);
     this.soundBtn.setAttribute('aria-label', on ? '音效已开' : '音效已关');
+    this.pillSfx.textContent = `音效 ${on ? '开' : '关'}`;
+    this.pillSfx.classList.toggle('on', on);
   }
 
-  showResult(result: RunResult, best: number, isNewBest: boolean): void {
+  setHapticOn(on: boolean): void {
+    this.pillHaptic.textContent = `震动 ${on ? '开' : '关'}`;
+    this.pillHaptic.classList.toggle('on', on);
+  }
+
+  /** 新手引导（规划 §4.1：只教"按住-松手"一个动作） */
+  showGuide(text: string): void {
+    if (this.guideTextEl.textContent !== text) this.guideTextEl.textContent = text;
+    this.guideEl.classList.remove('hidden');
+  }
+
+  hideGuide(): void {
+    this.guideEl.classList.add('hidden');
+  }
+
+  /** 蓄力条上方的提示：新手期给建议毫秒，其余时候给状态文案 */
+  setChargeHint(text: string, warn = false): void {
+    if (this.chargeHintEl.textContent !== text) this.chargeHintEl.textContent = text;
+    this.chargeHintEl.classList.toggle('warn', warn);
+  }
+
+  /** 连击里程碑大字（规划 §4.2：5/10/20/30/50 连） */
+  showMilestone(combo: number, multText: string): void {
+    el('ms-combo').textContent = String(combo);
+    el('ms-mult').textContent = multText;
+    this.milestoneEl.classList.remove('hidden', 'show');
+    void this.milestoneEl.offsetWidth;
+    this.milestoneEl.classList.add('show');
+    window.clearTimeout(this.milestoneTimer);
+    this.milestoneTimer = window.setTimeout(() => this.milestoneEl.classList.add('hidden'), 1100);
+  }
+
+  showResult(result: RunResult, best: number, isNewBest: boolean, extras?: ResultExtras): void {
     el('result-score').textContent = String(result.score);
     el('result-layers').textContent = String(result.layers);
     el('result-perfect').textContent = String(result.perfects);
@@ -142,11 +252,30 @@ export class Hud {
     el('result-cause').textContent =
       result.cause === 'fragile_timeout' ? '易碎平台没来得及起跳' : '跳空了';
     el('result-note').textContent = result.revived ? '本局已使用 1 次复活（连击已归 1）' : '';
+    el('result-attr').innerHTML = extras?.attrHtml ?? '';
+    el('result-comfort').textContent = extras?.comfort ?? '';
+    el('result-next').textContent = extras?.nextText ?? '';
+    el('result-daily').textContent = extras?.dailyText ?? '';
+    el('result-daily').classList.toggle('beat', !!extras?.dailyBeat);
+    this.guideEl.classList.add('hidden');
+    this.milestoneEl.classList.add('hidden');
     this.resultOverlay.classList.remove('hidden');
   }
 
   hideResult(): void {
     this.resultOverlay.classList.add('hidden');
+  }
+
+  showCard(): void {
+    this.cardOverlay.classList.remove('hidden');
+  }
+
+  hideCard(): void {
+    this.cardOverlay.classList.add('hidden');
+  }
+
+  getCardCanvas(): HTMLCanvasElement {
+    return this.cardCanvas;
   }
 
   flashJudge(res: JudgeOutput, layer: Layer): void {
@@ -181,6 +310,10 @@ export class Hud {
       this.dots[i].classList.toggle('on', i < Math.min(s.combo, 8));
     }
     this.coinEl.textContent = `◈ ${s.coin}`;
+
+    // 把"下一局目标"前置到对局内（规划 §4.2）
+    const nm = nextMilestone(s.combo);
+    this.nextEl.textContent = nm ? `再 ${nm.need} 个 Perfect → ${nm.next} 连` : '已达最高里程碑 50 连';
 
     const p = Math.max(0, Math.min(1, s.chargeP));
     this.chargeFill.style.width = `${p * 100}%`;

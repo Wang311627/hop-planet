@@ -29,6 +29,8 @@ type ToneOpts = {
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private chargeOsc: OscillatorNode | null = null;
+  private chargeGain: GainNode | null = null;
   private on = true;
 
   constructor(private readonly tables: Tables) {}
@@ -99,6 +101,63 @@ export class Sfx {
   jump(power01: number): void {
     const p = Math.max(0, Math.min(1, power01));
     this.tone({ freq: 260 + 180 * p, durMs: 120, type: 'triangle', gain: 0.05, glideTo: 420 + 300 * p });
+  }
+
+  /** 蓄力长音：180→520Hz，让"力度"听得见（规划 §3.9 / W1 原型） */
+  startCharge(): void {
+    const ctx = this.ctx;
+    const master = this.master;
+    if (!ctx || !master || !this.on) return;
+    this.stopCharge();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = 180;
+    gain.gain.value = 0.0001;
+    osc.connect(gain);
+    gain.connect(master);
+    const t = ctx.currentTime;
+    gain.gain.exponentialRampToValueAtTime(0.05, t + 0.05);
+    osc.start(t);
+    this.chargeOsc = osc;
+    this.chargeGain = gain;
+  }
+
+  updateCharge(power01: number): void {
+    if (!this.chargeOsc || !this.ctx) return;
+    const p = Math.max(0, Math.min(1, power01));
+    this.chargeOsc.frequency.setTargetAtTime(180 + 340 * p, this.ctx.currentTime, 0.03);
+  }
+
+  stopCharge(): void {
+    const ctx = this.ctx;
+    const osc = this.chargeOsc;
+    const gain = this.chargeGain;
+    if (!ctx || !osc || !gain) return;
+    this.chargeOsc = null;
+    this.chargeGain = null;
+    try {
+      gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.02);
+      osc.stop(ctx.currentTime + 0.09);
+    } catch {
+      /* 已停止 */
+    }
+  }
+
+  /** 结算：破纪录上行三音 / 普通单音 */
+  result(isBest: boolean): void {
+    if (isBest) {
+      [523.25, 659.25, 880].forEach((f, i) =>
+        this.tone({ freq: f, durMs: 220, type: 'sine', gain: 0.07, delayMs: i * 90 }),
+      );
+    } else {
+      this.tone({ freq: 392, durMs: 200, type: 'sine', gain: 0.05 });
+    }
+  }
+
+  /** 按钮 / 提示音 */
+  tap(): void {
+    this.tone({ freq: 640, durMs: 50, type: 'sine', gain: 0.04 });
   }
 
   /** 易碎碎裂 */

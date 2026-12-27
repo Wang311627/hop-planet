@@ -11,7 +11,7 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%237ef0c4'/%3E%3Ccircle cx='11' cy='13' r='2.4' fill='%2320304a'/%3E%3Ccircle cx='21' cy='13' r='2.4' fill='%2320304a'/%3E%3C/svg%3E"
     />
-    <title>跳跳星球 · W3 可玩版</title>
+    <title>跳跳星球 · W3b 喜爱度增强</title>
   </head>
   <body>
     <div id="app">
@@ -29,6 +29,7 @@
               <span id="layer">第 1 层</span>
               <span id="planet" class="planet-chip">苔原星</span>
             </div>
+            <div id="hud-next" class="hud-next"></div>
           </div>
           <div class="hud-right">
             <div id="combo" class="combo">x1.0</div>
@@ -45,7 +46,7 @@
             </div>
             <div id="fragile" class="fragile hidden"><span></span></div>
           </div>
-          <div class="charge-hint">按住蓄力 · 松手起跳</div>
+          <div id="charge-hint" class="charge-hint">按住蓄力 · 松手起跳</div>
         </div>
 
         <div id="judge-tip" class="judge-tip"></div>
@@ -53,16 +54,43 @@
         <div id="debug" class="debug hidden"></div>
       </div>
 
+      <div id="milestone" class="milestone hidden">
+        <div class="ms-num"><span id="ms-combo">5</span><small>连击</small></div>
+        <div id="ms-mult" class="ms-mult">×2.5</div>
+      </div>
+
+      <div id="guide" class="guide hidden">
+        <div class="guide-dot"></div>
+        <div id="guide-text" class="guide-text">按住屏幕蓄力，松手起跳</div>
+      </div>
+
       <div id="overlay-start" class="overlay">
         <div class="panel">
           <div class="brand">跳跳星球</div>
-          <div class="brand-sub">W3 玩法闭环 · 判定与计分</div>
+          <div class="brand-sub">W3b 喜爱度增强 · 判定与计分</div>
           <div class="panel-body">
             <p>按住屏幕蓄力，松手起跳，落在平台中心附近。</p>
             <p class="dim">Perfect / 稳 / 险 都有独立反馈；险档不扣分。易碎平台 0.8 秒内必须起跳。</p>
           </div>
+          <div class="daily-card">
+            <div class="daily-head">
+              <span>今日星球</span>
+              <span id="daily-date" class="mono">--</span>
+            </div>
+            <div class="daily-row">
+              <div><span>今日最佳</span><b id="daily-best">0</b></div>
+              <div><span>剩余次数</span><b id="daily-left">3</b></div>
+              <div><span>明日种子</span><b id="daily-countdown" class="mono">--:--:--</b></div>
+            </div>
+            <div id="start-seed" class="seed"></div>
+          </div>
+          <div id="planets" class="planets"></div>
+          <div class="pills">
+            <button id="pill-sfx" class="pill">音效 开</button>
+            <button id="pill-haptic" class="pill">震动 开</button>
+          </div>
+          <div id="best-line" class="best-line"></div>
           <button id="btn-start" class="primary">开始游戏</button>
-          <div id="start-seed" class="seed"></div>
           <div class="tip-line">按 D 打开判定调试面板（桌面端）</div>
         </div>
       </div>
@@ -83,6 +111,7 @@
       <div id="overlay-pause" class="overlay hidden">
         <div class="panel">
           <div class="brand small">暂停</div>
+          <div id="pause-sub" class="dim center">切到后台会自动暂停，随时回来继续</div>
           <button id="btn-resume" class="primary">继续</button>
           <button id="btn-restart" class="ghost">重新开始</button>
           <button id="btn-home" class="ghost">返回首页</button>
@@ -101,9 +130,25 @@
             <div><b id="result-time">0s</b><span>用时</span></div>
           </div>
           <div id="result-note" class="dim center"></div>
+          <div id="result-attr" class="result-attr"></div>
+          <div id="result-comfort" class="result-comfort"></div>
+          <div id="result-next" class="result-next"></div>
+          <div id="result-daily" class="result-daily"></div>
           <div id="result-coin" class="result-coin">◈ 0</div>
           <button id="btn-again" class="primary">再来一局</button>
+          <button id="btn-share" class="ghost">生成高光战绩卡</button>
           <button id="btn-result-home" class="ghost">返回首页</button>
+        </div>
+      </div>
+
+      <div id="overlay-card" class="overlay hidden card-overlay">
+        <div class="card-box">
+          <button id="btn-card-close" class="icon-btn card-close" aria-label="关闭">×</button>
+          <canvas id="card-canvas" width="540" height="720"></canvas>
+          <div class="card-actions">
+            <button id="btn-card-shuffle" class="ghost">换一句文案</button>
+            <button id="btn-card-save" class="primary">保存图片</button>
+          </div>
         </div>
       </div>
     </div>

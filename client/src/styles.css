@@ -481,3 +481,324 @@ button {
   font-size: 10px;
   color: var(--dim);
 }
+
+/* ================= W3b：喜爱度增强（今日星球 / 点亮 / 引导 / 里程碑 / 战绩卡） ================= */
+
+.hud-next {
+  margin-top: 4px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.55);
+  letter-spacing: 0.5px;
+}
+
+/* 今日星球卡 */
+.daily-card {
+  width: 100%;
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: rgba(126, 240, 196, 0.07);
+  border: 1px solid rgba(126, 240, 196, 0.18);
+}
+
+.daily-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 1px;
+}
+
+.daily-date {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.daily-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.daily-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.daily-row span {
+  font-size: 9px;
+  color: var(--dim);
+  letter-spacing: 0.5px;
+}
+
+.daily-row b {
+  font-size: 15px;
+  color: var(--fg);
+}
+
+.daily-card .seed {
+  margin: 7px 0 0;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.35);
+  letter-spacing: 0.6px;
+}
+
+/* 6 星球点亮 */
+.planets {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.planet-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.36);
+  font-size: 10px;
+}
+
+.planet-item .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  flex: 0 0 auto;
+}
+
+.planet-item .pname {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.planet-item .pstate {
+  margin-left: auto;
+  font-size: 8px;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.planet-item.lit {
+  color: var(--fg);
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.planet-item.lit .pstate {
+  color: var(--accent);
+  opacity: 0.9;
+}
+
+/* 首页开关 */
+.pills {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.pill {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pill.on {
+  color: var(--accent);
+  border-color: rgba(126, 240, 196, 0.4);
+  background: rgba(126, 240, 196, 0.08);
+}
+
+.best-line {
+  width: 100%;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.4);
+  text-align: center;
+  letter-spacing: 0.5px;
+  min-height: 14px;
+}
+
+/* 新手引导 */
+.guide {
+  position: absolute;
+  left: 50%;
+  bottom: calc(150px + var(--safe-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.guide-dot {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(126, 240, 196, 0.8);
+  box-shadow: 0 0 22px rgba(126, 240, 196, 0.45);
+  animation: guide-pulse 1.4s ease-in-out infinite;
+}
+
+.guide-text {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(8, 11, 22, 0.72);
+  border: 1px solid rgba(126, 240, 196, 0.3);
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+@keyframes guide-pulse {
+  0%, 100% { transform: scale(0.9); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+/* 连击里程碑高光 */
+.milestone {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%) scale(0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 9;
+  opacity: 0;
+}
+
+.milestone.show {
+  animation: ms-pop 1.05s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+
+.ms-num {
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--gold);
+  text-shadow: 0 0 34px rgba(255, 215, 95, 0.75), 0 6px 30px rgba(0, 0, 0, 0.6);
+}
+
+.ms-num small {
+  font-size: 16px;
+  margin-left: 5px;
+  letter-spacing: 2px;
+}
+
+.ms-mult {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffb03a;
+  letter-spacing: 1px;
+}
+
+@keyframes ms-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.14); }
+  32% { transform: translate(-50%, -50%) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -62%) scale(1); }
+}
+
+/* 结算：归因 / 鼓励 / 下一目标 / 今日最佳 */
+.result-attr,
+.result-comfort,
+.result-next,
+.result-daily {
+  width: 100%;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--dim);
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.result-attr b {
+  color: var(--fg);
+}
+
+.result-attr .k {
+  display: inline-block;
+  min-width: 44px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.result-comfort {
+  color: rgba(232, 244, 255, 0.78);
+  background: rgba(126, 240, 196, 0.07);
+  border: 1px solid rgba(126, 240, 196, 0.14);
+}
+
+.result-next {
+  color: rgba(143, 214, 255, 0.85);
+}
+
+.result-daily.beat {
+  color: var(--gold);
+  background: rgba(255, 215, 95, 0.08);
+  border: 1px solid rgba(255, 215, 95, 0.25);
+}
+
+.result-attr:empty,
+.result-comfort:empty,
+.result-next:empty,
+.result-daily:empty {
+  display: none;
+}
+
+/* 高光战绩卡 */
+.card-overlay {
+  background: rgba(3, 5, 10, 0.88);
+}
+
+.card-box {
+  position: relative;
+  width: min(86vw, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#card-canvas {
+  width: 100%;
+  border-radius: 12px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.65);
+  background: #0d1526;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.card-actions button {
+  flex: 1;
+  padding: 11px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.card-close {
+  position: absolute;
+  right: -6px;
+  top: -46px;
+  z-index: 2;
+}

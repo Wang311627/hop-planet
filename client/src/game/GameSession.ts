@@ -17,6 +17,29 @@ export type GamePhase = 'READY' | 'IDLE' | 'CHARGING' | 'JUMPING' | 'LANDING_LOC
 
 export type GameOverCause = 'miss' | 'fragile_timeout';
 
+/** 失败归因（规划 §4.3：告诉玩家"差多少"，而不是只说死了） */
+export interface MissInfo {
+  kind: GameOverCause;
+  /** 落点误差（毫寸，正=跳远） */
+  errQ: number;
+  /** 目标平台半宽（毫寸） */
+  hwQ: number;
+  /** 超出平台边缘的距离（毫寸，≥0） */
+  overQ: number;
+  /** 差多少能站上去（毫寸，≥0） */
+  needQ: number;
+  /** 换算成蓄力毫秒（按本跳速度估算，仅文案用） */
+  needMs: number;
+  /** 本跳实际蓄力 */
+  chargeMs: number;
+  /** 目标 gap（毫寸） */
+  gapQ: number;
+  /** 易碎平台限时 */
+  limitMs?: number;
+  /** 易碎碎裂时下一跳 gap（毫寸） */
+  nextGapQ?: number;
+}
+
 export interface RunResult {
   score: number;
   layers: number;
@@ -28,6 +51,8 @@ export interface RunResult {
   seed: number;
   /** 本局是否用过复活（W3 复活门槛） */
   revived: boolean;
+  /** 失败归因（计划 §4.3 / W1 原型 missInfo） */
+  missInfo: MissInfo | null;
 }
 
 export interface SessionHooks {
@@ -50,6 +75,8 @@ interface JumpState {
   elapsedMs: number;
   fromXQ: number;
   fromYQ: number;
+  /** 本次蓄力毫秒（失败归因换算用） */
+  chargeMs: number;
   target: Layer;
 }
 
@@ -79,6 +106,8 @@ export class GameSession {
   private fallCause: GameOverCause = 'miss';
   private fallDirDeg = 0;
   private fragileRemainMs: number | null = null;
+  private fragileLimitMs = 0;
+  private missInfo: MissInfo | null = null;
   private runMs = 0;
   private planetId = '';
   private hooks: SessionHooks;
@@ -103,6 +132,8 @@ export class GameSession {
     this.charge.reset();
     this.jump = null;
     this.fragileRemainMs = null;
+    this.fragileLimitMs = 0;
+    this.missInfo = null;
     this.fallElapsedMs = 0;
     this.runMs = 0;
     this.result = null;
@@ -191,6 +222,8 @@ export class GameSession {
     this.playerYQ = layer.yQ;
     this.jump = null;
     this.fragileRemainMs = null;
+    this.fragileLimitMs = 0;
+    this.missInfo = null;
     this.fallElapsedMs = 0;
     this.charge.reset();
     this.score.onRevive(); // Combo 归 1，不是归 0
@@ -238,6 +271,18 @@ export class GameSession {
       this.fragileRemainMs -= dtMs;
       if (this.fragileRemainMs <= 0) {
         this.fragileRemainMs = null;
+        this.missInfo = {
+          kind: 'fragile_timeout',
+          errQ: 0,
+          hwQ: 0,
+          overQ: 0,
+          needQ: 0,
+          needMs: 0,
+          chargeMs: 0,
+          gapQ: this.currentLayer.gapQ,
+          limitMs: this.fragileLimitMs,
+          nextGapQ: this.nextLayer?.gapQ ?? 0,
+        };
         this.hooks.onFragileTimeout?.(this.currentLayer);
         this.beginFall('fragile_timeout', this.currentLayer.dirDeg);
       }
@@ -278,6 +323,7 @@ export class GameSession {
       elapsedMs: 0,
       fromXQ: this.playerXQ,
       fromYQ: this.playerYQ,
+      chargeMs,
       target,
     };
     this.phase = 'JUMPING';
@@ -303,6 +349,18 @@ export class GameSession {
     this.hooks.onJudge?.(res, target);
 
     if (res.type === 'MISS') {
+      const overQ = Math.max(0, Math.abs(res.errQ) - res.hwQ);
+      this.missInfo = {
+        kind: 'miss',
+        errQ: res.errQ,
+        hwQ: res.hwQ,
+        overQ,
+        needQ: overQ,
+        // 按本跳"距离/蓄力"估算：差这么多 px 需要补多少 ms（仅文案）
+        needMs: Math.round((overQ / Math.max(1, j.distanceQ)) * j.chargeMs),
+        chargeMs: j.chargeMs,
+        gapQ: target.gapQ,
+      };
       this.playerXQ = res.landingXQ;
       this.playerYQ = res.landingYQ;
       this.score.onLand('MISS', target.type);
@@ -329,10 +387,12 @@ export class GameSession {
 
     if (target.type === 'fragile') {
       const fragileType = this.tables.platformType('fragile');
-      this.fragileRemainMs = fragileType.paramA || this.tables.num('FRAGILE_DELAY_MS');
+      this.fragileLimitMs = fragileType.paramA || this.tables.num('FRAGILE_DELAY_MS');
+      this.fragileRemainMs = this.fragileLimitMs;
       this.hooks.onFragile?.(target);
     } else {
       this.fragileRemainMs = null;
+      this.fragileLimitMs = 0;
     }
 
     const slip = planet.slipLockMs;
@@ -363,6 +423,7 @@ export class GameSession {
       cause: this.fallCause,
       seed: this.seed,
       revived: this.reviveCount > 0,
+      missInfo: this.missInfo,
     };
     this.hooks.onGameOver?.(this.result);
   }
