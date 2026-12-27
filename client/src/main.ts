@@ -179,6 +179,10 @@ async function boot(): Promise<void> {
     onOpenRank: () => {
       void openRank('daily');
     },
+    onExtraAttempt: () => {
+      void doExtraAttempt();
+    },
+    onDismissNoDaily: () => hud.hideNoDaily(),
   });
 
   // W5 面板：商店 / 排行榜（DOM 在 index.html，逻辑与对局 HUD 分开）
@@ -696,6 +700,31 @@ async function boot(): Promise<void> {
     );
   }
 
+  /** 次数弹窗里的「加 1 次」：与首页 +1 同一条兜底链路（默认不发广告奖励） */
+  async function doExtraAttempt(): Promise<void> {
+    hud.setNoDailyBusy(true);
+    hud.setNoDailyTip('');
+    const res = await requestAdReward('dailyRetry', {});
+    hud.setNoDailyBusy(false);
+    if (res.code === 0 && res.daily) {
+      profile.syncDaily(daily.dateKey, res.daily.used, res.daily.limit);
+      daily = { ...daily, used: res.daily.used, limit: res.daily.limit, left: res.daily.left };
+      hud.hideNoDaily();
+      hud.toast(`挑战次数 +1（${channelLabel(res.channel, res.coinCost)}），可以开始了`);
+      refreshHomeMeta();
+      return;
+    }
+    // 失败必须在弹窗内说明原因，不允许静默
+    const msg =
+      res.code === 2004 || res.code === 3005
+        ? '金币不足'
+        : res.code === 4009
+          ? '今日加次数已用尽（最多 2 次）'
+          : (res.message ?? '加次数失败，请稍后再试');
+    hud.setNoDailyTip(msg);
+    if (msg === '金币不足') hud.toast('金币不足');
+  }
+
   // —— W5：商店 / 成就 / 主题 ——
 
   function refreshShop(): void {
@@ -939,8 +968,13 @@ async function boot(): Promise<void> {
       console.warn('[startRun] enterDaily 网络失败，按本地次数继续', err);
     }
     if (enter?.code === 4001) {
-      hud.toast('今日挑战次数已用尽，明日再来');
+      // 次数用完不再 toast 静默：弹明确弹窗（每天 3 次 + 可加 1 次 + 两个出口）
+      if (enter.daily) {
+        daily = { ...daily, ...enter.daily };
+        profile.syncDaily(daily.dateKey, daily.used, daily.limit);
+      }
       refreshHomeMeta();
+      hud.showNoDaily(daily.limit, daily.used);
       return;
     }
     if (enter?.code === 0 && enter.daily) {
@@ -965,6 +999,7 @@ async function boot(): Promise<void> {
     hud.setSoundOn(profile.sfx);
     hud.setHapticOn(profile.haptic);
     clearRevive();
+    hud.hideNoDaily();
     hud.hideStart();
     hud.hideResult();
     hud.hidePause();
@@ -991,6 +1026,7 @@ async function boot(): Promise<void> {
     hud.hideGuide();
     meta.hideShop();
     meta.hideRank();
+    hud.hideNoDaily();
     hud.setDoubleState('', false);
     hud.showStart(daily.seed, daily.dateKey);
     refreshHomeMeta();

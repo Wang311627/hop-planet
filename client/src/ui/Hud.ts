@@ -42,6 +42,9 @@ export interface HudCallbacks {
   onAdRetry: () => void;
   onOpenShop: () => void;
   onOpenRank: () => void;
+  /** W5b：今日次数用完弹窗 */
+  onExtraAttempt: () => void;
+  onDismissNoDaily: () => void;
 }
 
 export interface HomeMeta {
@@ -134,6 +137,8 @@ export class Hud {
     el('btn-ad-retry').addEventListener('click', () => this.cb.onAdRetry());
     el('btn-shop').addEventListener('click', () => this.cb.onOpenShop());
     el('btn-rank').addEventListener('click', () => this.cb.onOpenRank());
+    el('btn-nodaily-extra').addEventListener('click', () => this.cb.onExtraAttempt());
+    el('btn-nodaily-close').addEventListener('click', () => this.cb.onDismissNoDaily());
     this.soundBtn.addEventListener('click', () => this.cb.onToggleSound());
     this.pillSfx.addEventListener('click', () => this.cb.onToggleSound());
     this.pillHaptic.addEventListener('click', () => this.cb.onToggleHaptic());
@@ -203,6 +208,43 @@ export class Hud {
 
   hideStart(): void {
     this.startOverlay.classList.add('hidden');
+  }
+
+  /**
+   * 今日挑战次数用完弹窗（W5b）：
+   * 明确告知「每天 3 次」与「可加 1 次（免费 1 次/日，或 100 金币）」，
+   * 并给两个出口：加 1 次 / 明天再来。
+   */
+  showNoDaily(limit: number, used: number): void {
+    const body = el('nodaily-body');
+    body.textContent =
+      `每天 ${limit} 次挑战机会（今日已用 ${used} 次）。` +
+      '可加 1 次：今日免费 1 次，之后 ◈100 金币（每日最多加 2 次）。';
+    this.setNoDailyTip('');
+    this.setNoDailyBusy(false);
+    el('overlay-nodaily').classList.remove('hidden');
+  }
+
+  hideNoDaily(): void {
+    el('overlay-nodaily').classList.add('hidden');
+    this.setNoDailyBusy(false);
+  }
+
+  get noDailyOpen(): boolean {
+    return !el('overlay-nodaily').classList.contains('hidden');
+  }
+
+  /** 弹窗内错误提示（金币不足 / 加次数已用尽），不要静默失败 */
+  setNoDailyTip(text: string): void {
+    const tip = el('nodaily-tip');
+    tip.textContent = text;
+    tip.classList.toggle('hidden', text.length === 0);
+  }
+
+  setNoDailyBusy(busy: boolean): void {
+    const btn = el<HTMLButtonElement>('btn-nodaily-extra');
+    btn.disabled = busy;
+    btn.textContent = busy ? '处理中…' : '加 1 次';
   }
 
   showPause(sub: string): void {
