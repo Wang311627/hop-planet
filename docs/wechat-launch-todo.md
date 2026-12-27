@@ -43,7 +43,8 @@
 - [ ] 开放数据域：把 `minigame/open-data-domain/` 配为开放数据域，主域通过
       `wx.getOpenDataContext().postMessage({type:'friendBoard'})` 取好友榜
       （子域解析/排序已完成，主域 ↔ 子域消息协议待联调）
-- [ ] 分包 `sub_theme` 在开发者工具中确认已登记（`game.json` 已声明）
+- [ ] 分包 `sub_theme` 在开发者工具中确认已登记（`game.json` 已声明；W7b 已补
+      `sub_theme/game.js` 入口，构建脚本会校验「分包 game.js + 开放数据域 index.js」是否齐全）
 - [ ] 音效：小游戏无 WebAudio，当前静音；如需音效接 `InnerAudioContext` + 音频资源
 
 ## 6. 真机测试（附录 C：6 档 × 4 项）

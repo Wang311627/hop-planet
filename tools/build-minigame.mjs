@@ -11,7 +11,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluateBudget, formatMb } from '../shared/budget.js';
@@ -38,6 +38,24 @@ if (!existsSync(join(MINIGAME, 'js', 'main.js'))) {
   console.error('[minigame] 失败：未产出 minigame/js/main.js');
   process.exit(1);
 }
+
+// 微信开发者工具的结构要求（不满足会直接编译报错）：
+//   1) 每个分包根目录必须有 game.js 入口；
+//   2) 开放数据域目录必须有 index.js 入口。
+const gameJson = JSON.parse(readFileSync(join(MINIGAME, 'game.json'), 'utf8'));
+const missing = [];
+for (const pkg of gameJson.subpackages ?? []) {
+  const root = String(pkg.root ?? '').replace(/\/+$/, '');
+  if (!existsSync(join(MINIGAME, root, 'game.js'))) missing.push(`分包 ${pkg.name} 缺少 ${root}/game.js`);
+}
+if (gameJson.openDataContext && !existsSync(join(MINIGAME, gameJson.openDataContext, 'index.js'))) {
+  missing.push(`开放数据域 ${gameJson.openDataContext} 缺少 index.js`);
+}
+if (missing.length > 0) {
+  for (const m of missing) console.error(`[minigame] 结构错误：${m}`);
+  process.exit(1);
+}
+console.log('[minigame] 结构检查通过：分包入口 / 开放数据域入口齐全');
 
 const files = walk(MINIGAME).map((f) => ({ ...f, rel: relative(MINIGAME, f.path) }));
 const SUB_PREFIX = 'sub_theme/';

@@ -88,6 +88,10 @@ node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
 
 ## 5. 未完成 / 需在微信侧确认
 
+0. **工程结构（W7b 已修）**：微信开发者工具要求每个分包根目录有 `game.js`，否则报
+   「未找到 subpackages[0].root 对应的 /sub_theme/game.js」。现已补 `minigame/sub_theme/game.js`
+   最小入口（导出分包名与 manifest 路径），开放数据域目录已有 `index.js` + `game.js`；
+   `node tools/build-minigame.mjs` 会校验这两个入口，缺失则直接失败。
 1. **没有微信开发者工具**：未执行「导入 `minigame/` → 编译 → 上传体验版」，未生成 `.wxapkg`；
    真机包体积、真机帧率与内存、开放数据域真实链路都需要在有工具的环境复验。
 2. **好友榜真连**：主域目前仍用 `createOpenDataBridge()` 的 Mock（主域不能直接读好友数据）；

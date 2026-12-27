@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-27T08:08:01.300Z",
+  "generatedAt": "2026-12-27T08:43:42.943Z",
   "gateway": "pass",
   "mainBytes": 149545,
-  "subThemeBytes": 691,
+  "subThemeBytes": 1363,
   "openDataBytes": 3772,
   "ui": "canvas",
   "files": [
     {
       "path": "build-report.json",
-      "bytes": 1999
+      "bytes": 2068
     },
     {
       "path": "game.js",
@@ -59,6 +59,10 @@
       "bytes": 1184
     },
     {
+      "path": "sub_theme/game.js",
+      "bytes": 672
+    },
+    {
       "path": "sub_theme/manifest.json",
       "bytes": 549
     },
@@ -79,7 +83,7 @@
       },
       {
         "name": "sub_theme",
-        "bytes": 691,
+        "bytes": 1363,
         "limit": 1048576,
         "ok": true
       }
