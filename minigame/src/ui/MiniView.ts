@@ -113,6 +113,8 @@ export class MiniView implements AppView {
     this.tables = tables;
     this.cardCanvas = cardCanvas;
     this.wx = wx;
+    // 所有命中区点击统一出声（具体按钮回调仍各自执行）
+    this.ui.onAnyTap = () => this.onUiTap();
   }
 
   // —— 入口注入 ——
@@ -1478,6 +1480,8 @@ export class MiniView implements AppView {
   // —— 回调（由入口注入，避免视图直接依赖 AppCore） ——
 
   onStart: () => void = () => {};
+  /** 任意 Canvas 按钮点击（入口接到 MiniSfx.tap） */
+  onUiTap: () => void = () => {};
   onRestart: () => void = () => {};
   onPause: () => void = () => {};
   onResume: () => void = () => {};

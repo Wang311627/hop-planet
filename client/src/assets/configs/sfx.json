@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "masterGain": 0.16,
+  "tones": {
+    "judgePerfect": [
+      { "freq": 880, "durMs": 130, "type": "sine", "gain": 0.09 },
+      { "freq": 1320, "durMs": 170, "type": "sine", "gain": 0.07, "delayMs": 45 }
+    ],
+    "judgeSafe": [{ "freq": 620, "durMs": 90, "type": "sine", "gain": 0.05 }],
+    "judgeRisky": [
+      { "freq": 300, "durMs": 150, "type": "square", "gain": 0.045, "glideTo": 240 },
+      { "freq": 150, "durMs": 120, "type": "sine", "gain": 0.06 }
+    ],
+    "judgeSnapped": [{ "freq": 220, "durMs": 180, "type": "triangle", "gain": 0.07, "glideTo": 520 }],
+    "judgeMiss": [{ "freq": 320, "durMs": 460, "type": "sawtooth", "gain": 0.075, "glideTo": 70 }],
+    "tap": [{ "freq": 640, "durMs": 50, "type": "sine", "gain": 0.04 }],
+    "fragile": [
+      { "freq": 110, "durMs": 90, "type": "square", "gain": 0.08 },
+      { "freq": 880, "durMs": 60, "type": "sawtooth", "gain": 0.05, "delayMs": 15 }
+    ],
+    "milestone": [
+      { "freq": 660, "durMs": 90, "type": "sine", "gain": 0.05 },
+      { "freq": 990, "durMs": 90, "type": "sine", "gain": 0.05, "delayMs": 70 },
+      { "freq": 1320, "durMs": 140, "type": "sine", "gain": 0.05, "delayMs": 140 }
+    ],
+    "resultBest": [
+      { "freq": 523.25, "durMs": 220, "type": "sine", "gain": 0.07 },
+      { "freq": 659.25, "durMs": 220, "type": "sine", "gain": 0.07, "delayMs": 90 },
+      { "freq": 880, "durMs": 220, "type": "sine", "gain": 0.07, "delayMs": 180 }
+    ],
+    "result": [{ "freq": 392, "durMs": 200, "type": "sine", "gain": 0.05 }],
+    "gameOver": [{ "freq": 400, "durMs": 520, "type": "sawtooth", "gain": 0.06, "glideTo": 150 }]
+  },
+  "jump": {
+    "baseHz": 260,
+    "spanHz": 180,
+    "durMs": 120,
+    "type": "triangle",
+    "gain": 0.05,
+    "glideBaseHz": 420,
+    "glideSpanHz": 300
+  },
+  "charge": {
+    "startHz": 180,
+    "spanHz": 340,
+    "type": "triangle",
+    "gain": 0.05,
+    "attackSec": 0.05,
+    "smoothSec": 0.03,
+    "releaseSec": 0.02,
+    "stopAfterSec": 0.09
+  },
+  "chargeSample": { "freq": 220, "durMs": 500, "type": "triangle", "gain": 0.05 }
+}

@@ -63,6 +63,38 @@ if (missing.length > 0) {
 }
 console.log('[minigame] 结构检查通过：分包入口 / 开放数据域入口 / 5 个云函数齐全');
 
+// 音效包体门禁（W7f）：先校验资源与合成参数一致，再按 10KB/100KB 限额检查
+execFileSync(process.execPath, ['tools/gen-sfx.mjs', '--check'], { cwd: ROOT, stdio: 'inherit' });
+const AUDIO_DIR = join(MINIGAME, 'assets', 'audio');
+const AUDIO_FILE_LIMIT = 10 * 1024;
+const AUDIO_TOTAL_LIMIT = 100 * 1024;
+if (!existsSync(AUDIO_DIR)) {
+  console.error('[minigame] 结构错误：缺少 minigame/assets/audio（先 node tools/gen-sfx.mjs）');
+  process.exit(1);
+}
+const audioFiles = walk(AUDIO_DIR);
+const wavFiles = audioFiles.filter((f) => f.path.endsWith('.wav'));
+const audioBytes = audioFiles.reduce((s, f) => s + f.size, 0);
+if (wavFiles.length === 0) {
+  console.error('[minigame] 结构错误：minigame/assets/audio 下没有 WAV');
+  process.exit(1);
+}
+const oversized = wavFiles.filter((f) => f.size > AUDIO_FILE_LIMIT);
+if (oversized.length > 0) {
+  for (const f of oversized) {
+    console.error(`[minigame] 音频超限：${f.path} ${(f.size / 1024).toFixed(1)}KB > 10KB`);
+  }
+  process.exit(1);
+}
+if (audioBytes > AUDIO_TOTAL_LIMIT) {
+  console.error(`[minigame] 音频总量 ${(audioBytes / 1024).toFixed(1)}KB > 100KB`);
+  process.exit(1);
+}
+console.log(
+  `[minigame] 音频检查通过：${wavFiles.length} 个 WAV，共 ${(audioBytes / 1024).toFixed(1)}KB` +
+    `（单文件上限 10KB / 总量上限 100KB）`,
+);
+
 const files = walk(MINIGAME).map((f) => ({ ...f, rel: relative(MINIGAME, f.path) }));
 const SUB_PREFIX = 'sub_theme/';
 const ODC_PREFIX = 'open-data-domain/';
@@ -98,11 +130,14 @@ const report = {
   subThemeBytes,
   openDataBytes,
   cloudBytes,
+  audioBytes,
+  audioFiles: wavFiles.length,
   ui: 'canvas',
   files: files.map((f) => ({ path: f.rel, bytes: f.size })),
   budget,
   notes: [
     '产物 = minigame/src（Canvas UI）+ client/src 的 core/app/game + shared（无引擎运行时、无图集、无 DOM）',
+    '音效 = tools/gen-sfx.mjs 按 client/src/assets/configs/sfx.json 离线生成（8000Hz/16bit 单声道 WAV）',
     '目标 2.57MB 的主包预算按 Cocos 引擎 1.28MB + 图集 0.62MB + 音效等计算，当前仓库未包含这些资源',
     '未使用微信开发者工具，未生成 .wxapkg；真机包体积需在开发者工具中复测',
   ],

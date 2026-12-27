@@ -1,15 +1,85 @@
 {
-  "generatedAt": "2026-12-27T10:13:14.015Z",
+  "generatedAt": "2026-12-27T10:28:17.482Z",
   "gateway": "pass",
-  "mainBytes": 178088,
+  "mainBytes": 255230,
   "subThemeBytes": 1363,
   "openDataBytes": 10917,
   "cloudBytes": 430835,
+  "audioBytes": 69476,
+  "audioFiles": 16,
   "ui": "canvas",
   "files": [
     {
+      "path": "assets/audio/charge.wav",
+      "bytes": 8044
+    },
+    {
+      "path": "assets/audio/fragile.wav",
+      "bytes": 1964
+    },
+    {
+      "path": "assets/audio/gameover.wav",
+      "bytes": 8844
+    },
+    {
+      "path": "assets/audio/judge_miss.wav",
+      "bytes": 7884
+    },
+    {
+      "path": "assets/audio/judge_perfect.wav",
+      "bytes": 3964
+    },
+    {
+      "path": "assets/audio/judge_perfect_hi.wav",
+      "bytes": 3964
+    },
+    {
+      "path": "assets/audio/judge_risky.wav",
+      "bytes": 2924
+    },
+    {
+      "path": "assets/audio/judge_safe.wav",
+      "bytes": 1964
+    },
+    {
+      "path": "assets/audio/judge_snapped.wav",
+      "bytes": 3404
+    },
+    {
+      "path": "assets/audio/jump_high.wav",
+      "bytes": 2444
+    },
+    {
+      "path": "assets/audio/jump_low.wav",
+      "bytes": 2444
+    },
+    {
+      "path": "assets/audio/jump_mid.wav",
+      "bytes": 2444
+    },
+    {
+      "path": "assets/audio/manifest.json",
+      "bytes": 2212
+    },
+    {
+      "path": "assets/audio/milestone.wav",
+      "bytes": 5004
+    },
+    {
+      "path": "assets/audio/result.wav",
+      "bytes": 3724
+    },
+    {
+      "path": "assets/audio/result_best.wav",
+      "bytes": 6924
+    },
+    {
+      "path": "assets/audio/tap.wav",
+      "bytes": 1324
+    },
+    {
       "path": "build-report.json",
-      "bytes": 3224
+      "bytes": 4911
     },
     {
       "path": "cloud.config.json",
@@ -73,7 +143,7 @@
     },
     {
       "path": "js/main.js",
-      "bytes": 174946
+      "bytes": 182612
     },
     {
       "path": "open-data-domain/game.js",
@@ -92,12 +162,24 @@
       "bytes": 624
     },
     {
+      "path": "src/audio/MiniSfx.ts",
+      "bytes": 7722
+    },
+    {
+      "path": "src/audio/innerAudio.ts",
+      "bytes": 6241
+    },
+    {
+      "path": "src/audio/types.ts",
+      "bytes": 723
+    },
+    {
       "path": "src/cloud.ts",
       "bytes": 2371
     },
     {
       "path": "src/main.ts",
-      "bytes": 13262
+      "bytes": 14172
     },
     {
       "path": "src/platform.ts",
@@ -105,11 +187,11 @@
     },
     {
       "path": "src/ui/MiniView.ts",
-      "bytes": 50869
+      "bytes": 51094
     },
     {
       "path": "src/ui/kit.ts",
-      "bytes": 11571
+      "bytes": 11715
     },
     {
       "path": "src/ui/theme.ts",
@@ -133,7 +215,7 @@
     "items": [
       {
         "name": "主包",
-        "bytes": 178088,
+        "bytes": 255230,
         "limit": 3355443,
         "target": 2694840,
         "ok": true
@@ -145,10 +227,11 @@
         "ok": true
       }
     ],
-    "message": "主包 0.17MB / 上限 3.20MB（目标 2.57MB） 通过；sub_theme 0.00MB / 上限 1.00MB 通过"
+    "message": "主包 0.24MB / 上限 3.20MB（目标 2.57MB） 通过；sub_theme 0.00MB / 上限 1.00MB 通过"
   },
   "notes": [
     "产物 = minigame/src（Canvas UI）+ client/src 的 core/app/game + shared（无引擎运行时、无图集、无 DOM）",
+    "音效 = tools/gen-sfx.mjs 按 client/src/assets/configs/sfx.json 离线生成（8000Hz/16bit 单声道 WAV）",
     "目标 2.57MB 的主包预算按 Cocos 引擎 1.28MB + 图集 0.62MB + 音效等计算，当前仓库未包含这些资源",
     "未使用微信开发者工具，未生成 .wxapkg；真机包体积需在开发者工具中复测"
   ]

@@ -11,7 +11,7 @@
  */
 
 import { createServer, request as httpRequest } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +35,10 @@ const html = `<!doctype html>
 (function(){
   // —— 最小 wx shim：只覆盖 minigame 用到的那几个 API ——
   var handlers = { start: [], move: [], end: [], cancel: [] };
+  var lifecycle = { hide: [], show: [] };
   var canvasCount = 0;
+  // 音频 shim 计数（浏览器里真实播放 assets/audio/*.wav，便于验收 InnerAudio 路径）
+  var audioStats = { contexts: 0, plays: 0, errors: 0 };
   // 可选：?safeTop=44&safeBottom=34 模拟刘海屏安全区（默认 0）
   var query = new URLSearchParams(location.search);
   var safeTop = Number(query.get('safeTop') || 0);
@@ -68,8 +71,42 @@ const html = `<!doctype html>
     onTouchMove: function(cb){ handlers.move.push(cb); },
     onTouchEnd: function(cb){ handlers.end.push(cb); },
     onTouchCancel: function(cb){ handlers.cancel.push(cb); },
-    onHide: function(){},
-    onShow: function(){},
+    onHide: function(cb){ lifecycle.hide.push(cb); },
+    onShow: function(cb){ lifecycle.show.push(cb); },
+    /** 自动化验收钩子：模拟切后台 / 回前台 */
+    __hide: function(){ lifecycle.hide.forEach(function(cb){ cb(); }); },
+    __show: function(){ lifecycle.show.forEach(function(cb){ cb(); }); },
+    onAudioInterruptionBegin: function(){},
+    onAudioInterruptionEnd: function(){},
+    createInnerAudioContext: function(){
+      var el = new Audio();
+      el.preload = 'auto';
+      var api = {
+        volume: 1,
+        loop: false,
+        playbackRate: 1,
+        _src: '',
+        play: function(){
+          audioStats.plays++;
+          try {
+            el.currentTime = 0;
+            var p = el.play();
+            if (p && p.catch) p.catch(function(){ audioStats.errors++; });
+          } catch (e) { audioStats.errors++; }
+        },
+        stop: function(){ try { el.pause(); el.currentTime = 0; } catch (e) {} },
+        pause: function(){ try { el.pause(); } catch (e) {} },
+        destroy: function(){ try { el.pause(); el.removeAttribute('src'); } catch (e) {} },
+        onEnded: function(cb){ el.addEventListener('ended', cb); },
+        onError: function(cb){ el.addEventListener('error', function(){ audioStats.errors++; cb(); }); },
+      };
+      Object.defineProperty(api, 'src', {
+        get: function(){ return api._src; },
+        set: function(v){ api._src = v; el.src = v; },
+      });
+      audioStats.contexts++;
+      return api;
+    },
     request: function(o){
       var url = String(o.url || '').replace(/^https?:\\/\\/[^/]+/, '');
       fetch(url, { method: o.method || 'GET', headers: o.header || {}, body: o.data })
@@ -84,6 +121,7 @@ const html = `<!doctype html>
     },
     saveImageToPhotosAlbum: function(o){ o.success && o.success(); },
   };
+  window.wx.__audioStats = audioStats;
   window.addEventListener('pointerdown', function(e){ emit('start', e); });
   window.addEventListener('pointermove', function(e){ if (e.buttons) emit('move', e); });
   window.addEventListener('pointerup', function(e){ emit('end', e); });
@@ -113,6 +151,23 @@ const server = createServer((req, res) => {
       return;
     }
     res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
+    res.end(readFileSync(file));
+    return;
+  }
+  if (pathname.startsWith('/assets/')) {
+    // 音频 shim 用相对路径 assets/audio/*.wav 播放，浏览器里映射到 minigame/assets
+    const assetRoot = resolve(ROOT, 'minigame', 'assets');
+    const file = resolve(assetRoot, decodeURIComponent(pathname.slice('/assets/'.length)));
+    if (!file.startsWith(assetRoot + '/') || !existsSync(file) || !statSync(file).isFile()) {
+      res.writeHead(404).end('asset not found');
+      return;
+    }
+    const mime = file.endsWith('.wav')
+      ? 'audio/wav'
+      : file.endsWith('.json')
+        ? 'application/json; charset=utf-8'
+        : 'application/octet-stream';
+    res.writeHead(200, { 'content-type': mime, 'cache-control': 'no-cache' });
     res.end(readFileSync(file));
     return;
   }

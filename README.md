@@ -173,6 +173,7 @@ node tools/verify-shared.mjs
 - 微信开发者工具打包与真机 `.wxapkg`、真机性能/内存/发热/弱网数据（本环境无工具与真机）。
 - 云函数共享状态目前是 `state/main` 单文档（1MB、最后写入者胜）；
   正式规模需拆集合并用事务，不能直接承载高并发。
-- 小游戏音效静音（无 WebAudio，未接 `InnerAudioContext` 与音频资源）。
+- 小游戏音效已由 W7f 接入（InnerAudio 池 / wx WebAudio 兜底，参数与 Web 同源），
+  iOS 静音键、来电中断与真机音量仍需真机确认。
 - 真实广告位 adUnitId 与流量主开通（`flags.adEnabled` 默认 false，广告不发奖）。
 - 版号/软著/备案、隐私协议、实名与防沉迷（需主体、法务与平台账号）。

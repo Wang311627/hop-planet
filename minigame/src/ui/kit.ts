@@ -51,6 +51,8 @@ export class UI {
   s = 1;
   safeTop = 0;
   safeBottom = 0;
+  /** 任意可点击区域的统一回调（用于按钮音效；不改变命中语义） */
+  onAnyTap?: () => void;
 
   private regions: Region[] = [];
   private scrollOffset = new Map<string, number>();
@@ -365,6 +367,7 @@ export class UI {
     this.scrollDragging = false;
     if (!r) return false;
     if (!this.moved && !dragging && r.onTap) {
+      this.onAnyTap?.();
       r.onTap();
     }
     void x;

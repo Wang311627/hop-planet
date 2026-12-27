@@ -22,7 +22,7 @@ import { loadSubpackage, type SubpackageLoadResult } from '../platform/subpackag
 import type { RewardedAdService } from '../platform/ads';
 import { GameSession, type RunResult } from '../game/GameSession';
 import type { CameraRig } from '../game/CameraRig';
-import type { Sfx } from '../game/Sfx';
+import type { SfxApi } from '../game/SfxApi';
 import type { JudgeType, Layer } from '../core/types';
 import { drawCard, pickComfort, pickQuips, pickTitle, type CardRun } from '../ui/Card';
 import { AD_FALLBACK } from '../../../shared/adPolicy.js';
@@ -47,7 +47,7 @@ export interface AppDeps {
   view: AppView;
   renderer: RendererLike;
   camera: CameraRig;
-  sfx: Sfx;
+  sfx: SfxApi;
   ads: RewardedAdService;
   openData: OpenDataBridge;
   profile: Profile;
@@ -60,7 +60,7 @@ export class AppCore {
   readonly view: AppView;
   readonly renderer: RendererLike;
   readonly camera: CameraRig;
-  readonly sfx: Sfx;
+  readonly sfx: SfxApi;
   readonly ads: RewardedAdService;
   readonly openData: OpenDataBridge;
   readonly profile: Profile;

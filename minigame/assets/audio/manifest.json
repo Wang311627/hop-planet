@@ -1,0 +1,106 @@
+{
+  "generatedBy": "tools/gen-sfx.mjs",
+  "spec": "client/src/assets/configs/sfx.json",
+  "sampleRate": 8000,
+  "bits": 16,
+  "channels": 1,
+  "totalBytes": 67264,
+  "files": {
+    "tap": {
+      "file": "tap.wav",
+      "bytes": 1324,
+      "peakGain": 0.013184,
+      "volume": 0.15
+    },
+    "judge_perfect": {
+      "file": "judge_perfect.wav",
+      "bytes": 3964,
+      "peakGain": 0.058305,
+      "volume": 0.32
+    },
+    "judge_perfect_hi": {
+      "file": "judge_perfect_hi.wav",
+      "bytes": 3964,
+      "peakGain": 0.056395,
+      "volume": 0.31
+    },
+    "judge_safe": {
+      "file": "judge_safe.wav",
+      "bytes": 1964,
+      "peakGain": 0.026076,
+      "volume": 0.15
+    },
+    "judge_risky": {
+      "file": "judge_risky.wav",
+      "bytes": 2924,
+      "peakGain": 0.068396,
+      "volume": 0.38
+    },
+    "judge_snapped": {
+      "file": "judge_snapped.wav",
+      "bytes": 3404,
+      "peakGain": 0.048808,
+      "volume": 0.27
+    },
+    "judge_miss": {
+      "file": "judge_miss.wav",
+      "bytes": 7884,
+      "peakGain": 0.06312,
+      "volume": 0.35
+    },
+    "jump_low": {
+      "file": "jump_low.wav",
+      "bytes": 2444,
+      "peakGain": 0.028899,
+      "volume": 0.16
+    },
+    "jump_mid": {
+      "file": "jump_mid.wav",
+      "bytes": 2444,
+      "peakGain": 0.02872,
+      "volume": 0.16
+    },
+    "jump_high": {
+      "file": "jump_high.wav",
+      "bytes": 2444,
+      "peakGain": 0.028418,
+      "volume": 0.16
+    },
+    "charge": {
+      "file": "charge.wav",
+      "bytes": 8044,
+      "peakGain": 1,
+      "volume": 0.8
+    },
+    "milestone": {
+      "file": "milestone.wav",
+      "bytes": 5004,
+      "peakGain": 0.033163,
+      "volume": 0.18
+    },
+    "result_best": {
+      "file": "result_best.wav",
+      "bytes": 6924,
+      "peakGain": 0.056375,
+      "volume": 0.31
+    },
+    "result": {
+      "file": "result.wav",
+      "bytes": 3724,
+      "peakGain": 0.037568,
+      "volume": 0.21
+    },
+    "gameover": {
+      "file": "gameover.wav",
+      "bytes": 8844,
+      "peakGain": 0.051457,
+      "volume": 0.29
+    },
+    "fragile": {
+      "file": "fragile.wav",
+      "bytes": 1964,
+      "peakGain": 0.043257,
+      "volume": 0.24
+    }
+  }
+}

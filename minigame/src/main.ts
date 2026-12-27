@@ -20,7 +20,8 @@ import { createOpenDataBridge } from '../../client/src/platform/openData';
 import { RewardedAdService } from '../../client/src/platform/ads';
 import { CameraRig } from '../../client/src/game/CameraRig';
 import { IsoRenderer } from '../../client/src/game/IsoRenderer';
-import { Sfx } from '../../client/src/game/Sfx';
+import { MiniSfx } from './audio/MiniSfx';
+import type { InnerAudioLike } from './audio/types';
 import { PrivacyConsent } from '../../client/src/legal/consent';
 import type { LegalDocKey } from '../../client/src/legal/content';
 import { MiniView } from './ui/MiniView';
@@ -51,6 +52,12 @@ interface MiniWx extends MiniWxBase {
   onTouchCancel(cb: () => void): void;
   onHide?(cb: () => void): void;
   onShow?(cb: () => void): void;
+  /** 音频中断（来电 / 其他 App 抢占），基础库回调可选 */
+  onAudioInterruptionBegin?(cb: () => void): void;
+  onAudioInterruptionEnd?(cb: () => void): void;
+  /** 音频能力探测（基础库 1.6.0+ / 2.19.0+） */
+  createInnerAudioContext?(): InnerAudioLike;
+  createWebAudioContext?(): unknown;
   canvasToTempFilePath?(opts: {
     canvas: unknown;
     success?: (res: { tempFilePath: string }) => void;
@@ -283,9 +290,14 @@ async function boot(): Promise<void> {
   renderer.setTheme(THEME_COLORS[profile.theme] ?? null);
 
   const camera = new CameraRig();
-  const sfx = new Sfx(tables);
+  // 音效：InnerAudio 池（离线 WAV）优先，其次 wx WebAudio，最后静默降级
+  const sfx = new MiniSfx(wx, tables);
   sfx.setEnabled(profile.sfx);
-  pauseSfx = () => sfx.stopCharge();
+  pauseSfx = () => sfx.suspend();
+  // 切回前台 / 音频中断结束恢复；中断开始与切后台同样静音
+  wx.onShow?.(() => sfx.resume());
+  wx.onAudioInterruptionBegin?.(() => sfx.suspend());
+  wx.onAudioInterruptionEnd?.(() => sfx.resume());
   const ads = new RewardedAdService();
   ads.setEnabled(bootData.features.adEnabled === true);
   const openData = createOpenDataBridge();
@@ -307,9 +319,17 @@ async function boot(): Promise<void> {
   // 视图回调（全部走 AppCore，视图本身不持有业务规则）
   view.onStart = () => void core.startRun();
   view.onRestart = () => void core.startRun();
-  view.onPause = () => core.pauseGame();
-  view.onResume = () => core.resumeGame();
+  view.onPause = () => {
+    core.pauseGame();
+    sfx.suspend();
+  };
+  view.onResume = () => {
+    core.resumeGame();
+    sfx.resume();
+  };
   view.onHome = () => core.goHome();
+  // Canvas 按钮统一点击音（MiniSfx 内 40ms 去重，避免与 AppCore.tap 叠音）
+  view.onUiTap = () => sfx.tap();
   view.onRevive = () => void core.doRevive();
   view.onReviveSkip = () => core.closeReviveToResult();
   view.onToggleSound = () => core.toggleSound();
@@ -370,6 +390,7 @@ async function boot(): Promise<void> {
     getLastRun: () => core.getLastRun(),
     getDrawCalls: () => renderer.getDrawCalls(),
     getCloud: () => getLastCloudInit(),
+    getAudio: () => sfx.stats(),
   };
 }
 

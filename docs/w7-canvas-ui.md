@@ -40,8 +40,9 @@ W7 把它整段搬到 `app/AppCore.ts`，只通过 `AppView` 接口驱动界面�
 | 排行榜 | ✅ | 好友榜 / 每日 Top100 两个页签、自身高亮、加载中/空态/错误态、版本与说明；可滚动 |
 | 战绩卡 | ✅ | 1080×1440 Canvas 绘制，缩放展示，换一句文案、保存相册（`canvasToTempFilePath` + `saveImageToPhotosAlbum`） |
 
-没有做不了而放弃的项；唯一与 Web 不同的是**音效**：小游戏没有 WebAudio，
-`Sfx` 自动降级为静音（震动保留，走 `wx.vibrateShort`）。
+没有做不了而放弃的项。音效已由 W7f 补齐（见 §9）：小游戏走 `InnerAudioContext` 音频池
+播放离线合成的小 WAV，能力不足时用 `wx.createWebAudioContext` 实时合成，再不行静默降级；
+Web 仍用原来的 WebAudio，行为不变。
 
 ## 3. 适配
 
@@ -96,7 +97,8 @@ node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
    真机包体积、真机帧率与内存、开放数据域真实链路都需要在有工具的环境复验。
 2. **好友榜真机联调**：W7d 已接通主域 ↔ 子域协议（见 §8），并用假 wx 运行时做过完整往返；
    仍需在微信开发者工具/真机用真实好友关系验证（需 AppID 与已授权好友数据）。
-3. **音效**：小游戏侧静音（无 WebAudio、也没有音频资源）；接真实音频需 `InnerAudioContext` + 资源。
+3. **音效**：W7f 已接小游戏音频（InnerAudio 池 / wx WebAudio 兜底，见 §9）；
+   真机扬声器音量、静音键、来电中断、iOS 首次手势解锁仍需真机确认。
 4. **云开发**：W7e 起入口按 `minigame/cloud.config.json`（或 storage `hop.cloud.env` /
    `hop.use.cloud=1`）调用 `wx.cloud.init({env})` 走云函数；未开启/初始化失败回退
    `wx.request` HTTP 网关，再回退离线。部署步骤见 `docs/cloud-deploy.md`。
@@ -155,3 +157,37 @@ node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
   `client/tests/w7d-open-data-integration.test.ts`（假 wx 双上下文 + 真实子域 index.js，
   覆盖排序、daily 解析、空数据、好友接口失败、上报、非法消息、超时、入口结构）。
 - **未覆盖**：真实 AppID / 开发者工具 / 真机好友数据（容器内没有微信运行时）。
+
+## 9. 小游戏音效（W7f）
+
+- **能力探测**（`minigame/src/audio/MiniSfx.ts`）：
+  1. `wx.createInnerAudioContext` → `InnerAudioEngine` 音频池，播放离线 WAV（优先，兼容性最好）；
+  2. 否则 `wx.createWebAudioContext` → 复用 `client/src/game/Sfx` 实时合成（参数同源）；
+  3. 都没有 / 创建或播放失败 → 静默（所有方法 no-op，只 warn 一次）。
+- **参数同源**：合成参数放在 `client/src/assets/configs/sfx.json`，Web `Sfx` 与
+  `tools/gen-sfx.mjs` 共用；改音效只改这一份，避免两端漂移。
+- **资源**：`tools/gen-sfx.mjs` 离线生成 16 个 8000Hz / 16bit / 单声道 WAV
+  （`minigame/assets/audio/`），共 65.7KB，单文件最大 8.6KB（上限 10KB / 总量 100KB）。
+- **事件覆盖**：蓄力（loop + playbackRate 变调）、Perfect（连击 ≥5 切升调版）/ 稳 / 险 /
+  吸附 / 落空、起跳（低/中/高三档力度）、里程碑、易碎碎裂、结算（破纪录三音 / 普通）、
+  游戏结束、按钮（Canvas 所有命中区统一点击音，40ms 去重）。
+- **音频池**：一次性音效共用 6 槽池（首次播放按需创建，之后切换 `src` 复用），
+  蓄力 loop 单独 1 个上下文；合计 ≤7 个 `InnerAudioContext`，不随事件次数增长。
+- **开关与暂停**：沿用 `Profile.sfx`（开始页/HUD 按钮 → `AppCore.toggleSound`）；
+  `wx.onHide` / 暂停 / `onAudioInterruptionBegin` → `suspend()` 停掉全部实例，
+  回前台 / 继续 / 中断结束 → `resume()`。
+- **失败降级**：创建上下文、`play()`、异步 `onError` 全部 try/catch；累计 3 次错误后整体静默，
+  不抛到 `AppCore`，判定/计分不受影响。
+- **门槛**：`node tools/build-minigame.mjs` 先跑 `gen-sfx --check`（资源与参数逐字节一致），
+  再检查单文件 ≤10KB、总量 ≤100KB；`build-report.json` 记录 `audioBytes / audioFiles`。
+- **测试**：`client/tests/w7f-audio.test.ts`（能力探测/池复用/开关/去重/蓄力/后台/
+  创建与播放失败降级/WebAudio 兜底降级/Web 参数回归）、
+  `client/tests/w7f-sfx-assets.test.ts`（清单、格式、体积）。
+- **浏览器 shim 联调**：`tools/minigame-preview.mjs` 增加 `createInnerAudioContext`
+  shim 与 `/assets/` 静态路由，Chrome 里真实加载 WAV；实测「蓄力 → 起跳 → Perfect →
+  开关 → 暂停/继续 → 切后台/回前台」全链路共创建 3 个上下文、播放 7 次、0 错误，
+  关闭音效或暂停/切后台时播放数不再增长。截图：
+  `docs/screenshots/w7f-audio-start.png`、`docs/screenshots/w7f-audio-hud.png`。
+- **未验证（真机）**：iOS 静音键与首次手势解锁、来电话音频中断恢复、
+  低端机多上下文内存占用、包内本地路径在开发者工具中的实际解析。
+
