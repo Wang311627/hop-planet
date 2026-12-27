@@ -1,0 +1,99 @@
+# W7：微信小游戏 UI 从 DOM 迁移到 Canvas
+
+> 结论：`minigame/` 内所有界面（首页 / 对局 HUD / 暂停 / 结算 / 复活 / 次数弹窗 /
+> 商店·成就 / 排行榜 / 战绩卡）已改为 Canvas 2D 绘制，触摸走 `wx.onTouchStart/Move/End`，
+> 不再依赖 `document` / `window` / DOM 事件，也没有留 DOM 兜底。
+> 未在微信开发者工具中打包与真机运行（环境没有工具与真机），见文末「未完成」。
+
+## 1. 分层
+
+```
+shared/                判定 / 计分 / 随机 / 表 / 广告兜底（未改动）
+client/src/core/       纯逻辑（未改动，新增 core/env.ts 做环境探测）
+client/src/game/       GameSession / CameraRig / IsoRenderer / Sfx（核心未改动）
+client/src/app/        AppCore（W7 新增）：全部业务编排 + AppView 接口
+client/src/ui/         Web DOM 视图（Hud / MetaUI / DomAppView），行为不变
+minigame/src/          小游戏 Canvas 视图
+  main.ts              入口：画布 / DPR / 安全区 / 触摸 / 生命周期 / 主循环
+  platform.ts          平台层：wx 云开发 / wx.request HTTP / 离线兜底（全 wx API）
+  ui/kit.ts            Canvas UI 工具箱：命中区、滚动、最小 44px 热区、字体缩放
+  ui/theme.ts          配色与字体（与 styles.css 对齐）
+  ui/MiniView.ts       AppView 的 Canvas 实现（所有界面）
+```
+
+为什么要抽 `AppCore`：改之前 1200 行的业务编排全在 `client/src/main.ts` 里，和 DOM 绑死。
+W7 把它整段搬到 `app/AppCore.ts`，只通过 `AppView` 接口驱动界面；Web 入口 `main.ts`
+退化成 DOM 适配层（`ui/DomAppView.ts` + 输入 + rAF），小游戏入口注入 Canvas 版视图。
+两个平台跑的是同一份判定、计分、次数、广告兜底、商店/成就/榜单逻辑，不存在第二套规则。
+
+## 2. 覆盖范围（逐项）
+
+| 场景 | 状态 | 说明 |
+| --- | --- | --- |
+| 开始页 | ✅ | 今日卡（日期/今日最佳/剩余次数/明日种子/seed）、6 星球图鉴、音效/震动开关、金币、商店/成就入口、排行榜入口、挑战次数 +1、个人纪录、开始按钮 |
+| 对局 HUD | ✅ | 分数、层数、星球、连击倍率 + 8 颗连击点、Perfect 计数、今日最佳、金币、蓄力条 + Perfect 区间、易碎倒计时、新手引导、判定大字、Toast、连击里程碑、暂停/音效按钮 |
+| 暂停 | ✅ | 继续 / 重新开始 / 返回首页；`wx.onHide` 自动暂停 |
+| 结算 | ✅ | 新纪录/最高、分数、死因、层数/Perfect/连击/用时、复活说明、失败归因、鼓励语、下一目标、今日对比、金币、双倍按钮、再来一局、战绩卡、返回首页（面板可滚动） |
+| 复活 | ✅ | 3 秒倒计时、分数/层数/个人最高、复活（广告关闭时走免费/金币兜底）、放弃 |
+| 次数用完弹窗 | ✅ | 「今日挑战次数已用完」+ 每天 3 次说明 + 加 1 次（处理中/金币不足提示）+ 明天再来 |
+| 商店 / 成就 | ✅ | 角色 4 个（购买/使用）、主题 4 个（解锁/使用）、成就 6 条（已领取/可领取/未达成）、分包加载进度；列表可拖动滚动，金币不足有 Toast |
+| 排行榜 | ✅ | 好友榜 / 每日 Top100 两个页签、自身高亮、加载中/空态、版本与说明；可滚动 |
+| 战绩卡 | ✅ | 1080×1440 Canvas 绘制，缩放展示，换一句文案、保存相册（`canvasToTempFilePath` + `saveImageToPhotosAlbum`） |
+
+没有做不了而放弃的项；唯一与 Web 不同的是**音效**：小游戏没有 WebAudio，
+`Sfx` 自动降级为静音（震动保留，走 `wx.vibrateShort`）。
+
+## 3. 适配
+
+- **DPR**：`canvas.width/height = 逻辑尺寸 × min(pixelRatio, 2)`，`ctx.setTransform(dpr,…)`；
+  UI 与场景共用同一画布，坐标统一用 CSS 逻辑像素。
+- **安全区**：`wx.getSystemInfoSync().safeArea` → 顶部/底部内边距，弹窗和首页内容不进入刘海区。
+- **屏宽**：UI 缩放 `s = clamp(min(w/375, h/667), 0.84, 1.32)`；内容最大宽度 430–460 逻辑像素并居中。
+- **热区**：所有按钮命中区不小于 44px（`kit.region` 自动补足），列表支持拖动滚动；
+  滚动容器整块注册拖动区，空白处也能滚。
+- **字体**：按 `s` 缩放，字号取整；中文用系统字体，无字体资源。
+
+## 4. 验证（本容器可复现）
+
+```bash
+# 1) 小游戏包（纯 Canvas，无 DOM）
+node tools/build-minigame.mjs          # → minigame/js/main.js + build-report.json
+
+# 2) 无 DOM 静态检查（结果：0 处）
+grep -rn "document\|window\.\|localStorage\|navigator" minigame/src minigame/game.js
+grep -o "document\.\|window\.\|localStorage\|navigator\." minigame/js/main.js
+
+# 3) 类型
+cd client && npx tsc -p tsconfig.minigame.json
+
+# 4) 浏览器 wx shim 预览（不是小游戏包的一部分）
+node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
+#    离线：API_TARGET=127.0.0.1:9 node tools/minigame-preview.mjs 8789
+```
+
+预览用最小 `wx` shim（canvas / 触摸 / 存储 / request / 震动）在 Chrome 里跑同一份
+`minigame/js/main.js`，用于截图与交互验收；真实小游戏运行时不需要 shim。
+
+实测（浏览器近似，非真机）：
+
+- 在线（wx.request → 本地 8787）：首页 → 起跳（第 2 层 20 分）→ 暂停/继续 → 结算 →
+  战绩卡（1080×1440）→ 商店（4/4/6，滚动 160px，购买返回「金币不足」）→
+  排行榜（好友榜 20 行，滚动 202px）→ 次数用完弹窗 → 加 1 次成功并可开局；控制台 0 报错。
+- 离线（服务端不可达）：平台自动降级 `offline`，3 次挑战、一局 12 金币、商店 4/4/6、
+  离线榜 8 行、次数用完 → 加 1 次 → 直接开局，全链路可用。
+- 屏幕矩阵：320×568（s=0.852）、390×844 + 刘海（safeTop 47 / safeBottom 34，s=1.04）、
+  768×1024（s=1.32），关键按钮全部在视口内、命中高度 ≥44。
+
+截图见 `docs/screenshots/w7-*.png`。
+
+## 5. 未完成 / 需在微信侧确认
+
+1. **没有微信开发者工具**：未执行「导入 `minigame/` → 编译 → 上传体验版」，未生成 `.wxapkg`；
+   真机包体积、真机帧率与内存、开放数据域真实链路都需要在有工具的环境复验。
+2. **好友榜真连**：主域目前仍用 `createOpenDataBridge()` 的 Mock（主域不能直接读好友数据）；
+   `open-data-domain/` 已具备解析与排序，但主域 ↔ 子域的 `postMessage` 协议还没接上，
+   需要按 `wx.getOpenDataContext().postMessage({type:'friendBoard'})` 联调。
+3. **音效**：小游戏侧静音（无 WebAudio、也没有音频资源）；接真实音频需 `InnerAudioContext` + 资源。
+4. **云开发**：默认走 `wx.request` 到 HTTP 网关（开发者工具里改 `hop.api.base`）；
+   要切云函数需设置 storage `hop.use.cloud=1` 并在入口 `wx.cloud.init`。
+5. **真机适配细节**：字体渲染差异、长列表滚动惯性、低端机截图外的掉帧，需真机确认。
