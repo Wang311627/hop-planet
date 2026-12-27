@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-27T10:10:54.108Z",
+  "runtime": "node18",
+  "actions": [
+    {
+      "name": "login",
+      "bytes": 84335,
+      "sha256": "6018bd9d731db339f4a6b8dd9720bf3cf93602a00cb74ae5489cf685b2d48d8b"
+    },
+    {
+      "name": "config",
+      "bytes": 79293,
+      "sha256": "c48ff9ce05601277cdeefed622c9ea22bc6753ab48ade0eb35cf122f93911c2a"
+    },
+    {
+      "name": "save",
+      "bytes": 82701,
+      "sha256": "cefbdeb7a8bde0e7655d6abaf68d370190410fb4c6caec2d1084050930d47d35"
+    },
+    {
+      "name": "adVerify",
+      "bytes": 82817,
+      "sha256": "72b898aaadcc8c0c0a7d6d9f24ca1dcc32f4f635c8babc16ae1ab8d8d9c278f4"
+    },
+    {
+      "name": "scoreSubmit",
+      "bytes": 99993,
+      "sha256": "6b1365dae225e03058e458b77707c1971210cd433501a16c352ececfa7e38879"
+    }
+  ]
+}

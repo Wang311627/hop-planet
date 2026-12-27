@@ -51,29 +51,40 @@ for (const pkg of gameJson.subpackages ?? []) {
 if (gameJson.openDataContext && !existsSync(join(MINIGAME, gameJson.openDataContext, 'index.js'))) {
   missing.push(`开放数据域 ${gameJson.openDataContext} 缺少 index.js`);
 }
+const CLOUD_ACTIONS = ['login', 'config', 'save', 'adVerify', 'scoreSubmit'];
+for (const action of CLOUD_ACTIONS) {
+  if (!existsSync(join(MINIGAME, 'cloudfunctions', action, 'index.js'))) {
+    missing.push(`云函数 cloudfunctions/${action}/index.js 缺失（先 npm --prefix server run build:cloud）`);
+  }
+}
 if (missing.length > 0) {
   for (const m of missing) console.error(`[minigame] 结构错误：${m}`);
   process.exit(1);
 }
-console.log('[minigame] 结构检查通过：分包入口 / 开放数据域入口齐全');
+console.log('[minigame] 结构检查通过：分包入口 / 开放数据域入口 / 5 个云函数齐全');
 
 const files = walk(MINIGAME).map((f) => ({ ...f, rel: relative(MINIGAME, f.path) }));
 const SUB_PREFIX = 'sub_theme/';
 const ODC_PREFIX = 'open-data-domain/';
+const CLOUD_PREFIX = 'cloudfunctions/';
 const isSubTheme = (rel) => rel.startsWith(SUB_PREFIX);
 const isOpenData = (rel) => rel.startsWith(ODC_PREFIX);
+const isCloud = (rel) => rel.startsWith(CLOUD_PREFIX);
 /** 开发期源码与报告不进小游戏包（与 project.config.json 的 packOptions.ignore 一致） */
 const isDevOnly = (rel) => rel.startsWith('src/') || rel === 'build-report.json';
 
-const mainFiles = files.filter((f) => !isSubTheme(f.rel) && !isOpenData(f.rel) && !isDevOnly(f.rel));
+const mainFiles = files.filter(
+  (f) => !isSubTheme(f.rel) && !isOpenData(f.rel) && !isCloud(f.rel) && !isDevOnly(f.rel),
+);
 const mainBytes = mainFiles.reduce((s, f) => s + f.size, 0);
 const subThemeBytes = files.filter((f) => isSubTheme(f.rel)).reduce((s, f) => s + f.size, 0);
 const openDataBytes = files.filter((f) => isOpenData(f.rel)).reduce((s, f) => s + f.size, 0);
+const cloudBytes = files.filter((f) => isCloud(f.rel)).reduce((s, f) => s + f.size, 0);
 
 const budget = evaluateBudget({ mainBytes, subThemeBytes });
-console.log(`[minigame] 主包 ${formatMb(mainBytes)}（不含分包/开放数据域）`);
+console.log(`[minigame] 主包 ${formatMb(mainBytes)}（不含分包/开放数据域/云函数）`);
 console.log(
-  `[minigame] sub_theme ${formatMb(subThemeBytes)} · open-data-domain ${(openDataBytes / 1024).toFixed(1)}KB`,
+  `[minigame] sub_theme ${formatMb(subThemeBytes)} · open-data-domain ${(openDataBytes / 1024).toFixed(1)}KB · cloudfunctions ${(cloudBytes / 1024).toFixed(1)}KB`,
 );
 for (const f of mainFiles.sort((a, b) => b.size - a.size).slice(0, 8)) {
   console.log(`  TOP ${f.rel.padEnd(28)} ${(f.size / 1024).toFixed(1)}KB`);
@@ -86,6 +97,7 @@ const report = {
   mainBytes,
   subThemeBytes,
   openDataBytes,
+  cloudBytes,
   ui: 'canvas',
   files: files.map((f) => ({ path: f.rel, bytes: f.size })),
   budget,

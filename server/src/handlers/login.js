@@ -4,13 +4,14 @@
  * 请求：{ payload: { loginCode?, deviceId?, nickname?, dailyEnter? }, version }
  * 响应：{ uid, token, isNew, profile, daily:{ dateKey, algoVer, seed, used, limit, left } }
  *
- * 本地无法真连 wx.login，用 loginCode（等价 code2Session 后的 openid）或 deviceId
- * 派生稳定 uid；正式版把 uidFromLoginKey 换成 code2Session 返回值即可。
+ * 本地无法真连 wx.login 时用 loginCode（测试账号）或 deviceId 派生稳定 uid；
+ * 配置 WX_APPID/WX_SECRET 后走真实 code2Session；云函数上下文有 openid 时优先使用。
  */
 
 import { checkVersion, tokenFor, uidFromLoginKey } from '../auth.js';
 import { defaultContext } from '../context.js';
 import { fail, ok } from '../errors.js';
+import { resolveLoginIdentity } from '../wxLogin.js';
 import { AD_FALLBACK } from '../../../shared/adPolicy.js';
 import { FLAGS } from '../config.js';
 import { applyAchievements, achievementBoard } from '../achievements.js';
@@ -20,10 +21,14 @@ export async function main(event = {}, ctx = defaultContext) {
   if (versionError) return versionError;
 
   const payload = event.payload ?? {};
-  const loginKey = payload.loginCode || payload.deviceId;
-  if (!loginKey) return fail(1001, { field: 'loginCode|deviceId' });
+  const identity = await resolveLoginIdentity(payload, {
+    env: ctx.env ?? process.env,
+    request: ctx.requestJson,
+    openid: ctx.wxContext?.openid,
+  });
+  if (!identity.ok) return fail(identity.code, identity.data);
 
-  const uid = uidFromLoginKey(loginKey);
+  const uid = uidFromLoginKey(identity.loginKey);
   let user = ctx.store.user(uid);
   let isNew = false;
   if (!user) {
@@ -58,6 +63,8 @@ export async function main(event = {}, ctx = defaultContext) {
     uid,
     token: tokenFor(uid),
     isNew,
+    /** local / deviceId / code2Session / wxContext（排查真机登录用） */
+    loginSource: identity.source,
     nickname: user.nickname,
     profile: {
       bestScore: after.bestScore,

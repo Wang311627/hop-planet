@@ -5,6 +5,7 @@
   "compileType": "game",
   "libVersion": "3.4.10",
   "miniprogramRoot": "./",
+  "cloudfunctionRoot": "cloudfunctions/",
   "setting": {
     "urlCheck": false,
     "es6": true,

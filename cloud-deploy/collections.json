@@ -1,0 +1,123 @@
+{
+  "note": "与 server/src/store.js 的集合语义对齐；当前云函数仍用进程内 MemoryStore，接云数据库时按本清单建集合与索引。_id 由云开发自动唯一，不需要重复建索引。",
+  "collections": [
+    {
+      "name": "state",
+      "purpose": "共享状态快照（_id=main；5 个云函数共用的 users/saves/runs 等整份状态，W7e 过渡方案）",
+      "fields": ["version", "updatedAt", "state"],
+      "indexes": []
+    },
+    {
+      "name": "users",
+      "purpose": "账号（uid / 昵称 / 封禁）",
+      "fields": ["uid", "nickname", "createdAt", "banned"],
+      "indexes": [{ "name": "banned", "keys": [{ "field": "banned", "direction": "asc" }] }]
+    },
+    {
+      "name": "saves",
+      "purpose": "存档（最佳成绩、金币、角色、主题、成就位图）",
+      "fields": [
+        "bestScore",
+        "bestLayers",
+        "bestCombo",
+        "coin",
+        "coinToday",
+        "coinDate",
+        "tickets",
+        "role",
+        "ownedRoles",
+        "themeUnlocked",
+        "claimedAchievements",
+        "runs",
+        "perfectsTotal",
+        "rev",
+        "updatedAt"
+      ],
+      "indexes": [{ "name": "updatedAt", "keys": [{ "field": "updatedAt", "direction": "desc" }] }]
+    },
+    {
+      "name": "devices",
+      "purpose": "设备级存档版本，双设备冲突检测",
+      "fields": ["uid", "deviceId", "rev", "lastSeen"],
+      "indexes": [{ "name": "uid", "keys": [{ "field": "uid", "direction": "asc" }] }]
+    },
+    {
+      "name": "daily",
+      "purpose": "每日挑战次数（used / 广告加次数 extra）",
+      "fields": ["uid", "dateKey", "used", "extra"],
+      "indexes": [
+        {
+          "name": "uid_dateKey",
+          "keys": [
+            { "field": "uid", "direction": "asc" },
+            { "field": "dateKey", "direction": "asc" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "runs",
+      "purpose": "成绩提交与回放记录（每日榜来源）",
+      "fields": ["uid", "dateKey", "mode", "score", "layers", "perfects", "accepted", "ts"],
+      "indexes": [
+        {
+          "name": "daily_board",
+          "keys": [
+            { "field": "dateKey", "direction": "asc" },
+            { "field": "mode", "direction": "asc" },
+            { "field": "score", "direction": "desc" }
+          ]
+        },
+        {
+          "name": "uid_dateKey",
+          "keys": [
+            { "field": "uid", "direction": "asc" },
+            { "field": "dateKey", "direction": "asc" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ads",
+      "purpose": "广告场景次数与最小间隔",
+      "fields": ["uid", "scene", "dateKey", "count", "lastAt"],
+      "indexes": []
+    },
+    {
+      "name": "free",
+      "purpose": "广告关闭时的每日免费兜底用量",
+      "fields": ["uid", "scene", "dateKey", "count"],
+      "indexes": []
+    },
+    {
+      "name": "nonces",
+      "purpose": "adVerify nonce 去重",
+      "fields": ["uid", "nonce", "ts"],
+      "indexes": [{ "name": "ts", "keys": [{ "field": "ts", "direction": "asc" }] }]
+    },
+    {
+      "name": "seeds",
+      "purpose": "每日 seed（定时器 00:05 预热；_id = dateKey）",
+      "fields": ["dateKey", "seed", "algoVer", "createdAt"],
+      "indexes": []
+    },
+    {
+      "name": "configs",
+      "purpose": "每小时榜单快照（_id = rank_YYYYMMDD_HH）",
+      "fields": ["ver", "dateKey", "hour", "updatedAt", "board", "total"],
+      "indexes": [{ "name": "updatedAt", "keys": [{ "field": "updatedAt", "direction": "desc" }] }]
+    },
+    {
+      "name": "doubled",
+      "purpose": "双倍金币每局一次（_id = uid|runId）",
+      "fields": ["uid", "runId", "ts"],
+      "indexes": [{ "name": "ts", "keys": [{ "field": "ts", "direction": "asc" }] }]
+    },
+    {
+      "name": "revived",
+      "purpose": "每局复活一次（_id = uid|runId）",
+      "fields": ["uid", "runId", "ts"],
+      "indexes": [{ "name": "ts", "keys": [{ "field": "ts", "direction": "asc" }] }]
+    }
+  ]
+}

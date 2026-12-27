@@ -36,19 +36,31 @@ interface WxLike {
 
 const DEVICE_KEY = 'hop.device.id';
 
+export interface WxAdapterOptions {
+  /** 入口已按 cloud.config.json 完成 wx.cloud.init({ env }) 时跳过重复 init */
+  skipCloudInit?: boolean;
+}
+
 export class WxAdapter implements IPlatform {
   readonly name = 'wx';
   private uid = '';
   private token = '';
   private readonly deviceId: string;
 
-  constructor(private readonly wx: WxLike) {
+  constructor(
+    private readonly wx: WxLike,
+    private readonly options: WxAdapterOptions = {},
+  ) {
     this.deviceId = String(this.wx.getStorageSync(DEVICE_KEY) || `wx-${Date.now().toString(36)}`);
     this.wx.setStorageSync(DEVICE_KEY, this.deviceId);
   }
 
   async init(): Promise<void> {
-    this.wx.cloud?.init({ traceUser: true });
+    if (!this.options.skipCloudInit) {
+      // 不写死 env：优先读运行时存储（小游戏入口会按 cloud.config.json 先 init）
+      const env = String(this.wx.getStorageSync('hop.cloud.env') || '').trim();
+      this.wx.cloud?.init(env ? { env, traceUser: true } : { traceUser: true });
+    }
     this.uid = String(this.wx.getStorageSync('hop.uid') || '');
     this.token = String(this.wx.getStorageSync('hop.token') || '');
   }
@@ -68,7 +80,8 @@ export class WxAdapter implements IPlatform {
       this.wx.login({ success: (r) => resolve(r.code), fail: () => resolve(null) });
     });
     const r = await this.call<Omit<LoginResult, 'code' | 'message'>>('login', {
-      loginCode: loginCode ?? this.deviceId,
+      // wx.login 失败时留空，由服务端回退 deviceId（不能把设备号当 code 换 openid）
+      loginCode: loginCode ?? '',
       deviceId: this.deviceId,
       dailyEnter: options?.dailyEnter === true,
     });

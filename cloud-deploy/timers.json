@@ -1,0 +1,18 @@
+{
+  "timezone": "Asia/Shanghai",
+  "note": "微信云开发定时器为 7 段 cron（秒 分 时 日 月 周 年）。触发器随 cloudfunctions/config/config.json 一起上传；事件 TriggerName 与下表一致。W7e 起通过 state/main 共享状态生效；即使用户量小、定时器未配，客户端仍会按需生成 seed/快照。",
+  "triggers": [
+    {
+      "name": "dailySeed",
+      "function": "config",
+      "cron": "0 5 0 * * * *",
+      "description": "每天 00:05 生成当日 seed（dateKey）"
+    },
+    {
+      "name": "rankSnapshot",
+      "function": "config",
+      "cron": "0 5 * * * * *",
+      "description": "每小时 05 分冻结榜单快照 rank_YYYYMMDD_HH"
+    }
+  ]
+}

@@ -3,5 +3,6 @@
  */
 
 import { main as handler } from '../../src/handlers/adVerify.js';
+import { cloudMain } from '../../src/cloudContext.js';
 
-export const main = (event, context) => handler(event, context);
+export const main = cloudMain(handler);

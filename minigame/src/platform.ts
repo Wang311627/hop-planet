@@ -34,6 +34,7 @@ import type {
   ServerConfig,
 } from '../../client/src/platform/IPlatform';
 import { WxAdapter } from '../../client/src/platform/WxAdapter';
+import { initMiniCloud } from './cloud';
 
 interface WxRequestRes {
   statusCode: number;
@@ -52,7 +53,10 @@ export interface MiniWx {
     success?: (res: WxRequestRes) => void;
     fail?: (err: unknown) => void;
   }): void;
-  cloud?: unknown;
+  cloud?: {
+    init(opts?: { env?: string; traceUser?: boolean }): void;
+    callFunction?(opts: { name: string; data: unknown }): Promise<{ result: unknown }>;
+  };
   login?(opts: { success?: (r: { code: string }) => void; fail?: () => void }): void;
   vibrateShort?(opts: { type: 'light' | 'medium' | 'heavy' }): void;
   shareAppMessage?(opts: { title: string }): void;
@@ -61,7 +65,6 @@ export interface MiniWx {
 /** 默认 HTTP 网关：开发者工具里改成本机/测试环境；线上换成备案域名 */
 const DEFAULT_API_BASE = 'http://127.0.0.1:8787';
 const API_BASE_KEY = 'hop.api.base';
-const CLOUD_KEY = 'hop.use.cloud';
 const DEVICE_KEY = 'hop.device.id';
 const LOCAL_SALT = 'HOP_PLANET_W4_OFFLINE_SALT';
 const ALGO_VER = 1;
@@ -734,10 +737,12 @@ export class MiniOfflinePlatform implements IPlatform {
 
 /** 运行时选择（优先级见文件头） */
 export async function createMiniPlatform(wx: MiniWx): Promise<IPlatform> {
-  // 1) 云开发：需要入口先 wx.cloud.init，且显式开关，避免默认走不通的链路
-  if (wx.cloud && storageGet(wx, CLOUD_KEY) === '1') {
-    const platform = new WxAdapter(wx as never);
+  // 1) 云开发：入口按 cloud.config.json / 本地存储决定是否 init，再显式开关
+  const cloud = initMiniCloud(wx);
+  if (cloud.enabled && wx.cloud) {
+    const platform = new WxAdapter(wx as never, { skipCloudInit: true });
     await platform.init();
+    console.info(`[minigame] 云开发已启用 env=${cloud.env || '(默认环境)'}`);
     return platform;
   }
 

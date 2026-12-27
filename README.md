@@ -11,7 +11,7 @@ client/          正式客户端（Vite + TS；core 只 re-export shared）
   src/           渲染 / 会话 / 平台适配（Http·Wx·离线 Mock）
 server/          W4 服务端（5 个云函数式 handler + 本地 Node 适配 + 内存库）
   src/handlers/  login / config / save / adVerify / scoreSubmit
-  cloudfunctions/ 5 个云函数入口（build:cloud 打成自包含 CJS）
+  cloudfunctions/ 5 个云函数入口（build:cloud 打包 CJS + wx-server-sdk 依赖）
   tests/         接口 / 错误码 / 每日挑战 / 存档合并 / 回放测试
 shared/          三端同源：rng / judge / score / generator / charge / trace / replay / tables
   config.generated.js  由 CSV 生成，服务端直接 import
@@ -148,27 +148,31 @@ node tools/verify-shared.mjs
 `4005` 复活门槛 · `4006` trace 缺失/长度不符 · `4007` 回放不符 · `4008` seed 跨日 · `4009` 加次数用尽
 `5001` 内部错误 · `5002` 请求过频
 
-## 部署到微信云开发（前置条件）
+## 部署到微信云开发
 
-1. 开通云开发环境，创建 5 个云函数并上传 `server/dist/cloudfunctions/<name>/`
-   （`npm run build:cloud` 产物，已内联 shared 与 14 张表，无需额外依赖）。
-2. 配置环境变量：`HOP_DAILY_SALT`、`HOP_AUTH_SECRET`、`HOP_SIGN_SECRET`
-   （生产必须是随机长串，不得提交进仓库）。
-3. 集合：`users` / `saves` / `devices` / `daily` / `runs` / `ads` / `nonces` / `seeds` / `configs`；
-   `runs` 建 `(dateKey, mode, score desc)` 复合索引。
-4. 定时器：每日 00:05 生成 `seed_{dateKey}`；每小时 05 分写 `rank_{dateKey}_{hour}` 快照。
-5. 广告：默认关闭；拿到微信广告位 id 后填入 `client/src/platform/ads.ts` 的 `AD_UNITS`，
-   并给云函数配 `HOP_AD_ENABLED=1`。
-6. 客户端入口先 `wx.cloud.init({ env })`；本地 HTTP 版需给 `/api` 配反向代理/域名白名单。
-7. 开放数据域：子域工程读取 `score` key（`wxgame` 排序、`daily` 扩展字段），
-   主域只通过 `wx.getOpenDataContext().postMessage` 通信。
-6. 广告：把 `adVerify` 的 nonce 换成微信激励视频服务端回调凭证（W5）。
+完整步骤（AppID → 云环境 → 上传 → 集合 → 定时器 → env → 验证）见
+[`docs/cloud-deploy.md`](docs/cloud-deploy.md)，配置清单在 `cloud-deploy/`。
+
+1. `npm --prefix server run build:cloud`：生成 5 个自包含云函数并同步到
+   `minigame/cloudfunctions/`（已内联 shared 与 14 张表）。
+2. 开发者工具导入 `minigame/`，填 AppID；`project.config.json` 已配
+   `cloudfunctionRoot: cloudfunctions/`，逐个「上传并部署：云端安装依赖」。
+3. 环境变量：`WX_APPID` / `WX_SECRET`（真实 code2Session）、`HOP_DAILY_SALT` /
+   `HOP_AUTH_SECRET` / `HOP_SIGN_SECRET`（随机长串），模板见 `cloud-deploy/env.example`。
+4. 集合：先建 `state`（共享状态，_id=main）；`users / saves / devices / daily / runs /
+   ads / free / nonces / seeds / configs / doubled / revived` 为后续拆库清单。
+5. 定时器：`config` 函数自带 `dailySeed`（每天 00:05）与 `rankSnapshot`（每小时 05 分）。
+6. 客户端在 `minigame/cloud.config.json` 填 `env` 并设 `useCloud=true`（或
+   `wx.setStorageSync('hop.cloud.env'/'hop.use.cloud','1')`），重新
+   `node tools/build-minigame.mjs`；关闭时走 HTTP/离线。
+7. 开放数据域：子域读 `score` key（`wxgame` 排序、`daily` 扩展字段），主域只通过
+   `wx.getOpenDataContext().postMessage` 通信（W7d 已联调）。
 
 ## 未完成（W7）
 
 - 微信开发者工具打包与真机 `.wxapkg`、真机性能/内存/发热/弱网数据（本环境无工具与真机）。
-- 好友榜主域 ↔ 开放数据域的消息协议未联调（子域解析/排序已就绪，主域当前用 Mock）。
+- 云函数共享状态目前是 `state/main` 单文档（1MB、最后写入者胜）；
+  正式规模需拆集合并用事务，不能直接承载高并发。
 - 小游戏音效静音（无 WebAudio，未接 `InnerAudioContext` 与音频资源）。
 - 真实广告位 adUnitId 与流量主开通（`flags.adEnabled` 默认 false，广告不发奖）。
-- 云开发数据库/定时器/鉴权替换本地内存实现（方法签名已对齐，见 `server/src/store.js`）。
 - 版号/软著/备案、隐私协议、实名与防沉迷（需主体、法务与平台账号）。

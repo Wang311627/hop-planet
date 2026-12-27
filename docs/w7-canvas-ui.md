@@ -97,8 +97,9 @@ node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
 2. **好友榜真机联调**：W7d 已接通主域 ↔ 子域协议（见 §8），并用假 wx 运行时做过完整往返；
    仍需在微信开发者工具/真机用真实好友关系验证（需 AppID 与已授权好友数据）。
 3. **音效**：小游戏侧静音（无 WebAudio、也没有音频资源）；接真实音频需 `InnerAudioContext` + 资源。
-4. **云开发**：默认走 `wx.request` 到 HTTP 网关（开发者工具里改 `hop.api.base`）；
-   要切云函数需设置 storage `hop.use.cloud=1` 并在入口 `wx.cloud.init`。
+4. **云开发**：W7e 起入口按 `minigame/cloud.config.json`（或 storage `hop.cloud.env` /
+   `hop.use.cloud=1`）调用 `wx.cloud.init({env})` 走云函数；未开启/初始化失败回退
+   `wx.request` HTTP 网关，再回退离线。部署步骤见 `docs/cloud-deploy.md`。
 5. **真机适配细节**：字体渲染差异、长列表滚动惯性、低端机截图外的掉帧，需真机确认。
 
 ## 7. 隐私授权层（W7c）

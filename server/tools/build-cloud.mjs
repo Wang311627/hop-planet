@@ -3,10 +3,12 @@
  *
  * 打包后每个函数自包含（含 shared 判定链与 14 张表），可直接在微信云开发上传。
  * 构建前会自动校验 shared 哈希，防止客户端/服务端判定链漂移。
+ * 产物同时同步到 minigame/cloudfunctions/，供开发者工具按 cloudfunctionRoot 上传。
  */
 
 import { build } from 'esbuild';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -34,8 +36,41 @@ for (const action of ACTIONS) {
   });
   writeFileSync(
     resolve(OUT, action, 'package.json'),
-    JSON.stringify({ name: `hop-${action}`, version: '0.4.0', main: 'index.js' }, null, 2) + '\n',
+    JSON.stringify(
+      {
+        name: `hop-${action}`,
+        version: '0.4.0',
+        main: 'index.js',
+        // 云函数运行时依赖（云数据库共享状态）；上传时选「云端安装依赖」
+        dependencies: { 'wx-server-sdk': '~2.6.3' },
+      },
+      null,
+      2,
+    ) + '\n',
   );
+  // 云函数触发器 / 权限配置随函数目录一起上传（目前只有 config 配了定时器）
+  const triggerConfig = resolve(ROOT, `cloudfunctions/${action}/config.json`);
+  if (existsSync(triggerConfig)) copyFileSync(triggerConfig, resolve(OUT, action, 'config.json'));
   console.log(`[cloud] ${action} → dist/cloudfunctions/${action}/index.js`);
 }
+
+// 3) 同步到小游戏工程：微信开发者工具按 cloudfunctionRoot 直接上传
+const MINIGAME_OUT = resolve(ROOT, '../minigame/cloudfunctions');
+rmSync(MINIGAME_OUT, { recursive: true, force: true });
+cpSync(OUT, MINIGAME_OUT, { recursive: true });
+const manifest = {
+  generatedAt: new Date().toISOString(),
+  runtime: 'node18',
+  actions: ACTIONS.map((action) => {
+    const file = resolve(OUT, action, 'index.js');
+    const buf = readFileSync(file);
+    return {
+      name: action,
+      bytes: buf.length,
+      sha256: createHash('sha256').update(buf).digest('hex'),
+    };
+  }),
+};
+writeFileSync(resolve(MINIGAME_OUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+console.log('[cloud] 已同步 minigame/cloudfunctions + manifest.json');
 console.log('[cloud] 完成：5 个函数可直接上传微信云开发');

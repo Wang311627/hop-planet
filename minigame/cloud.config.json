@@ -1,0 +1,5 @@
+{
+  "_note": "部署时填写云开发环境 ID（env），把 useCloud 改为 true 后重新 node tools/build-minigame.mjs；也可运行时用 wx.setStorageSync('hop.cloud.env','xxx') 与 wx.setStorageSync('hop.use.cloud','1') 覆盖。",
+  "env": "",
+  "useCloud": false
+}

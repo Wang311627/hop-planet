@@ -1,0 +1,14 @@
+{
+  "note": "云函数部署参数清单（供 DevTools / 云开发控制台 / CLI 三种方式对照）。runtime 以云开发当前支持为准，Nodejs18.15 不可选时用 Nodejs16.13；上传时选「云端安装依赖」以安装 wx-server-sdk。",
+  "cloudfunctionRoot": "minigame/cloudfunctions",
+  "runtime": "Nodejs18.15",
+  "timeoutSec": 10,
+  "memoryMb": 256,
+  "functions": [
+    { "name": "login", "handler": "index.main", "triggers": [] },
+    { "name": "config", "handler": "index.main", "triggers": ["dailySeed", "rankSnapshot"] },
+    { "name": "save", "handler": "index.main", "triggers": [] },
+    { "name": "adVerify", "handler": "index.main", "triggers": [] },
+    { "name": "scoreSubmit", "handler": "index.main", "triggers": [] }
+  ]
+}

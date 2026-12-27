@@ -8,17 +8,24 @@
 
 import { MemoryStore } from './store.js';
 import { resolveAdEnabled } from '../../shared/adPolicy.js';
+import { requestJson as defaultRequestJson } from './wxLogin.js';
 
 export function createContext({
   store = new MemoryStore(),
   now = () => Date.now(),
   adEnabled = resolveAdEnabled(process.env.HOP_AD_ENABLED),
+  env = process.env,
+  requestJson = defaultRequestJson,
 } = {}) {
   if (now !== store.now) store.now = now;
   return {
     store,
     now,
     adEnabled: adEnabled === true,
+    /** 环境变量（云函数/本地共用）；测试可注入 */
+    env,
+    /** code2Session 的 HTTPS 实现；测试可注入假响应 */
+    requestJson,
     getDaily(dateKey = store.dateKey()) {
       return store.dailySeed(dateKey);
     },

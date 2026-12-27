@@ -1,0 +1,8 @@
+{
+  "name": "hop-config",
+  "version": "0.4.0",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

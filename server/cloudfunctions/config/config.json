@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "openapi": []
+  },
+  "triggers": [
+    {
+      "name": "dailySeed",
+      "type": "timer",
+      "config": "0 5 0 * * * *"
+    },
+    {
+      "name": "rankSnapshot",
+      "type": "timer",
+      "config": "0 5 * * * * *"
+    }
+  ]
+}

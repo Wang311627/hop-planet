@@ -30,11 +30,15 @@
 - [ ] 关闭状态回归：复活/双倍/加次数走「免费 1 次/日 → 金币」，不发广告奖励（W5b 已验证）
 
 ## 4. 服务端与云开发
-- [ ] 创建微信云开发环境，`server/cloudfunctions/*` 五个函数上传（login/config/save/adVerify/scoreSubmit）
-- [ ] 创建集合：users / saves / devices / daily / runs / ads / nonces / seeds / configs，建索引
-- [ ] 定时器：每日 00:05 写 `seed_{dateKey}`；每小时 05 分写 `rank_{dateKey}_{hour}` 快照
-- [ ] 环境变量：`HOP_MAINTENANCE=0`、`HOP_SHOP_ENABLED=1`、`HOP_RANK_DAILY=1`、`HOP_CHEST_ENABLED=0`
-- [ ] `server/src/auth.js` 的登录密钥换成真实 `code2Session`（当前本地用 loginCode/deviceId 派生 uid）
+
+> W7e 已把部署物料与共享状态准备好，完整步骤见 `docs/cloud-deploy.md`。
+- [ ] 创建微信云开发环境，把 `minigame/cloudfunctions/*` 五个函数「上传并部署：云端安装依赖」
+- [x] 云函数 bundle：`npm --prefix server run build:cloud` 生成并同步 5 个自包含函数
+- [ ] 创建集合：先建 `state`；其余 users / saves / devices / daily / runs / ads / free / nonces / seeds / configs 按 `cloud-deploy/collections.json` 建索引
+- [x] 定时器：`config` 函数自带 `dailySeed`（00:05）与 `rankSnapshot`（每小时 05 分）触发器配置
+- [ ] 环境变量：`WX_APPID` / `WX_SECRET` + `HOP_DAILY_SALT` / `HOP_AUTH_SECRET` / `HOP_SIGN_SECRET` + 四个功能开关（模板 `cloud-deploy/env.example`）
+- [x] 真实 `code2Session`（`server/src/wxLogin.js`）：有 `WX_APPID/WX_SECRET` 时调微信接口，无配置回退 loginCode/deviceId
+- [x] 5 个云函数共享 `state/main` 状态（W7e；单文档 1MB，正式规模仍需拆集合+事务）
 
 ## 5. 工程与打包（本环境未执行）
 - [ ] 安装微信开发者工具，导入 `minigame/`（`compileType: game`）

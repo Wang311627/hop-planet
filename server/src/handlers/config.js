@@ -17,7 +17,28 @@ import { rankVer } from '../store.js';
 
 const RANK_VER_RE = /^rank_(\d{8})_(\d{2})$/;
 
+/**
+ * 云开发定时器（触发器在 cloudfunctions/config/config.json）：
+ *   dailySeed    每天 00:05 预生成当日 seed
+ *   rankSnapshot 每小时 05 分冻结上一小时榜单快照
+ * 无 DB 持久化时只预热当前实例；客户端仍按需生成，不影响正确性。
+ */
+function runTimer(event, ctx) {
+  const trigger = String(event.TriggerName ?? event.triggerName ?? '');
+  if (trigger === 'dailySeed') {
+    const daily = ctx.store.dailySeed();
+    return ok({ job: 'dailySeed', dateKey: daily.dateKey, seed: daily.seed });
+  }
+  if (trigger === 'rankSnapshot') {
+    const snap = ctx.store.ensureRankSnapshot();
+    return ok({ job: 'rankSnapshot', ver: snap.ver, total: snap.total });
+  }
+  return ok({ job: trigger || 'timer', skipped: true });
+}
+
 export async function main(event = {}, ctx = defaultContext) {
+  if (event.Type === 'Timer' || event.type === 'Timer') return runTimer(event, ctx);
+
   const versionError = checkVersion(event);
   if (versionError) return versionError;
 

@@ -25,6 +25,7 @@ import { PrivacyConsent } from '../../client/src/legal/consent';
 import type { LegalDocKey } from '../../client/src/legal/content';
 import { MiniView } from './ui/MiniView';
 import { createMiniPlatform, type MiniWx as MiniWxBase } from './platform';
+import { getLastCloudInit } from './cloud';
 
 interface SystemInfo {
   windowWidth: number;
@@ -368,6 +369,7 @@ async function boot(): Promise<void> {
     getFeatures: () => core.getFeatures(),
     getLastRun: () => core.getLastRun(),
     getDrawCalls: () => renderer.getDrawCalls(),
+    getCloud: () => getLastCloudInit(),
   };
 }
 

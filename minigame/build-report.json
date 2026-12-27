@@ -1,14 +1,67 @@
 {
-  "generatedAt": "2026-12-27T09:58:44.380Z",
+  "generatedAt": "2026-12-27T10:13:14.015Z",
   "gateway": "pass",
-  "mainBytes": 176269,
+  "mainBytes": 178088,
   "subThemeBytes": 1363,
   "openDataBytes": 10917,
+  "cloudBytes": 430835,
   "ui": "canvas",
   "files": [
     {
       "path": "build-report.json",
-      "bytes": 2071
+      "bytes": 3224
+    },
+    {
+      "path": "cloud.config.json",
+      "bytes": 276
+    },
+    {
+      "path": "cloudfunctions/adVerify/index.js",
+      "bytes": 82817
+    },
+    {
+      "path": "cloudfunctions/adVerify/package.json",
+      "bytes": 128
+    },
+    {
+      "path": "cloudfunctions/config/config.json",
+      "bytes": 258
+    },
+    {
+      "path": "cloudfunctions/config/index.js",
+      "bytes": 79293
+    },
+    {
+      "path": "cloudfunctions/config/package.json",
+      "bytes": 126
+    },
+    {
+      "path": "cloudfunctions/login/index.js",
+      "bytes": 84335
+    },
+    {
+      "path": "cloudfunctions/login/package.json",
+      "bytes": 125
+    },
+    {
+      "path": "cloudfunctions/manifest.json",
+      "bytes": 804
+    },
+    {
+      "path": "cloudfunctions/save/index.js",
+      "bytes": 82701
+    },
+    {
+      "path": "cloudfunctions/save/package.json",
+      "bytes": 124
+    },
+    {
+      "path": "cloudfunctions/scoreSubmit/index.js",
+      "bytes": 99993
+    },
+    {
+      "path": "cloudfunctions/scoreSubmit/package.json",
+      "bytes": 131
     },
     {
       "path": "game.js",
@@ -20,7 +73,7 @@
     },
     {
       "path": "js/main.js",
-      "bytes": 173445
+      "bytes": 174946
     },
     {
       "path": "open-data-domain/game.js",
@@ -36,15 +89,19 @@
     },
     {
       "path": "project.config.json",
-      "bytes": 582
+      "bytes": 624
+    },
+    {
+      "path": "src/cloud.ts",
+      "bytes": 2371
     },
     {
       "path": "src/main.ts",
-      "bytes": 13178
+      "bytes": 13262
     },
     {
       "path": "src/platform.ts",
-      "bytes": 24687
+      "bytes": 24966
     },
     {
       "path": "src/ui/MiniView.ts",
@@ -76,7 +133,7 @@
     "items": [
       {
         "name": "主包",
-        "bytes": 176269,
+        "bytes": 178088,
         "limit": 3355443,
         "target": 2694840,
         "ok": true
