@@ -14,7 +14,17 @@
  *      - MockOpenDataBridge：20 个账号的确定性数据，容器 / 浏览器 / 单测用
  *
  * 排序与解析都是纯函数，便于单测（20 账号排序正确 + daily 字段解析正确是 W5 验收项）。
+ *
+ * W7d：主域不再直接调 wx.getFriendCloudStorage（微信只允许子域调），
+ * 改为 WxOpenDataBridge 通过 openDataProtocol 与子域通信；子域排序后回传。
  */
+
+import {
+  OpenDataClient,
+  OpenDataError,
+  SCORE_KEY,
+  type OpenDataClientOptions,
+} from './openDataProtocol';
 
 export interface FriendRecord {
   openid: string;
@@ -25,6 +35,8 @@ export interface FriendRecord {
   updateTime: number;
   /** 每日挑战成绩（我们自己的扩展字段，可能缺失或非法） */
   daily: { score: number; dateKey: string } | null;
+  /** 子域按 wx.getUserInfo(selfOpenId) 标记；好友列表不含自己时由子域补齐 */
+  self?: boolean;
 }
 
 export interface OpenDataBridge {
@@ -35,7 +47,7 @@ export interface OpenDataBridge {
   setMyRecord(input: { score: number; dailyScore: number; dateKey: string }): Promise<void>;
 }
 
-const KEY = 'score';
+const KEY = SCORE_KEY;
 
 /** 微信 KVData 的 value 是字符串；解析失败一律当 0，不让脏数据打断渲染 */
 export function parseScoreValue(raw: unknown): { score: number; updateTime: number; daily: FriendRecord['daily'] } {
@@ -102,49 +114,103 @@ export function toFriendRecords(
   });
 }
 
-interface WxLike {
-  getFriendCloudStorage?(opts: {
-    keyList: string[];
-    success?: (res: { data: unknown[] }) => void;
-    fail?: (err: unknown) => void;
-  }): void;
-  setUserCloudStorage?(opts: {
-    KVDataList: { key: string; value: string }[];
-    success?: () => void;
-    fail?: (err: unknown) => void;
-  }): void;
+/**
+ * 子域回传的已经是归一化记录（openid/nickname/score/daily/self），
+ * 这里只做字段兜底与类型收敛，脏数据按 0 分处理，不打断整榜。
+ */
+export function normalizeFriendRecords(list: unknown): FriendRecord[] {
+  if (!Array.isArray(list)) return [];
+  const out: FriendRecord[] = [];
+  list.forEach((item, i) => {
+    if (!item || typeof item !== 'object') return;
+    const row = item as Record<string, unknown>;
+    const score = Number(row.score);
+    const updateTime = Number(row.updateTime);
+    const dailyRaw = row.daily as { score?: unknown; dateKey?: unknown } | null | undefined;
+    const dailyScore = Number(dailyRaw?.score);
+    const dateKey = dailyRaw?.dateKey;
+    const daily =
+      dailyRaw && Number.isFinite(dailyScore) && typeof dateKey === 'string' && /^\d{8}$/.test(dateKey)
+        ? { score: Math.max(0, Math.round(dailyScore)), dateKey }
+        : null;
+    out.push({
+      openid: typeof row.openid === 'string' && row.openid ? row.openid : `anon_${i}`,
+      nickname: typeof row.nickname === 'string' && row.nickname ? row.nickname : '玩家',
+      avatarUrl: typeof row.avatarUrl === 'string' ? row.avatarUrl : '',
+      score: Number.isFinite(score) ? Math.max(0, Math.round(score)) : 0,
+      updateTime: Number.isFinite(updateTime) ? updateTime : 0,
+      daily,
+      self: row.self === true,
+    });
+  });
+  return out;
 }
 
-function wxRuntime(): WxLike | null {
-  const wx = (globalThis as { wx?: unknown }).wx as WxLike | undefined;
-  if (!wx || typeof wx.getFriendCloudStorage !== 'function') return null;
+/** 主域侧 wx 接口：只允许拿开放数据域上下文和收消息，不能直接读好友数据 */
+export interface OpenDataWxLike {
+  getOpenDataContext?(): { postMessage?: (msg: unknown) => void } | null;
+  onMessage?(cb: (msg: unknown) => void): void;
+}
+
+function openDataRuntime(): OpenDataWxLike | null {
+  const wx = (globalThis as { wx?: unknown }).wx as OpenDataWxLike | undefined;
+  if (!wx) return null;
+  // 只要存在开放数据域入口就认定是微信运行时；即使 onMessage 缺失也走真实桥
+  // （最终报 NO_CONTEXT / TIMEOUT），绝不能在小游戏里静默展示 Mock 好友数据。
+  if (typeof wx.getOpenDataContext !== 'function') return null;
   return wx;
 }
 
-/** 真实微信运行时：开放数据域接口（容器内不会被选中，代码保留） */
+/**
+ * 真实微信运行时：主域 ↔ 子域协议桥。
+ *
+ * postMessage 走 `wx.getOpenDataContext()`，回包走主域 `wx.onMessage`；
+ * 请求 id / 超时 / 重试 / 错误码全部由 OpenDataClient 处理。
+ */
 export class WxOpenDataBridge implements OpenDataBridge {
   readonly mode = 'wx' as const;
+  private readonly client: OpenDataClient;
 
-  constructor(private readonly wx: WxLike) {}
+  constructor(
+    private readonly wxApi: OpenDataWxLike,
+    options: OpenDataClientOptions = {},
+  ) {
+    this.client = new OpenDataClient(
+      {
+        send: (message) => {
+          const context = this.wxApi.getOpenDataContext?.();
+          if (!context || typeof context.postMessage !== 'function') {
+            throw new OpenDataError('NO_CONTEXT', 'wx.getOpenDataContext() 不可用');
+          }
+          context.postMessage(message);
+        },
+        subscribe: (handler) => {
+          if (typeof this.wxApi.onMessage !== 'function') return () => {};
+          this.wxApi.onMessage((msg) => handler(msg));
+          // 微信 wx.onMessage 没有 off，主域整个生命周期只注册一次
+          return () => {};
+        },
+      },
+      options,
+    );
+  }
 
-  getFriendRecords(): Promise<FriendRecord[]> {
-    return new Promise((resolve, reject) => {
-      this.wx.getFriendCloudStorage?.({
-        keyList: [KEY],
-        success: (res) => resolve(sortFriendBoard(toFriendRecords((res?.data ?? []) as never[]))),
-        fail: (err) => reject(err),
-      });
+  async getFriendRecords(): Promise<FriendRecord[]> {
+    const data = await this.client.request<{ list?: unknown }>('friendBoard', { keyList: [KEY] });
+    return sortFriendBoard(normalizeFriendRecords(data?.list));
+  }
+
+  async setMyRecord(input: { score: number; dailyScore: number; dateKey: string }): Promise<void> {
+    await this.client.request('report', {
+      score: Math.max(0, Math.round(input.score)),
+      dailyScore: Math.max(0, Math.round(input.dailyScore)),
+      dateKey: input.dateKey,
     });
   }
 
-  setMyRecord(input: { score: number; dailyScore: number; dateKey: string }): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.wx.setUserCloudStorage?.({
-        KVDataList: [{ key: KEY, value: buildMyKvValue(input) }],
-        success: () => resolve(),
-        fail: (err) => reject(err),
-      });
-    });
+  /** 卸载页面时清理挂起请求（小游戏长生命周期一般不需要） */
+  dispose(): void {
+    this.client.dispose();
   }
 }
 
@@ -171,6 +237,7 @@ export class MockOpenDataBridge implements OpenDataBridge {
         score: Math.max(0, Math.round(input.score)),
         updateTime: Date.now(),
         daily: { score: Math.max(0, Math.round(input.dailyScore)), dateKey: input.dateKey },
+        self: true,
       });
       this.mineSet = true;
       return;
@@ -236,8 +303,12 @@ export function buildMockFriends(count = 20, seed = 20261227): FriendRecord[] {
   return out;
 }
 
-/** 运行时选择：有微信开放数据域接口就走真实实现，否则 Mock */
-export function createOpenDataBridge(): OpenDataBridge {
-  const wx = wxRuntime();
-  return wx ? new WxOpenDataBridge(wx) : new MockOpenDataBridge();
+/**
+ * 运行时选择：
+ *   - 微信运行时（存在 getOpenDataContext + onMessage）→ 真实协议桥，绝不回退 Mock；
+ *   - 浏览器 / 无 wx / 单测 → Mock 兜底。
+ */
+export function createOpenDataBridge(options?: OpenDataClientOptions): OpenDataBridge {
+  const wx = openDataRuntime();
+  return wx ? new WxOpenDataBridge(wx, options) : new MockOpenDataBridge();
 }

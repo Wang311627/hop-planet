@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-27T09:44:46.006Z",
+  "generatedAt": "2026-12-27T09:58:44.380Z",
   "gateway": "pass",
-  "mainBytes": 172756,
+  "mainBytes": 176269,
   "subThemeBytes": 1363,
-  "openDataBytes": 3772,
+  "openDataBytes": 10917,
   "ui": "canvas",
   "files": [
     {
       "path": "build-report.json",
-      "bytes": 2069
+      "bytes": 2071
     },
     {
       "path": "game.js",
@@ -20,11 +20,11 @@
     },
     {
       "path": "js/main.js",
-      "bytes": 169932
+      "bytes": 173445
     },
     {
       "path": "open-data-domain/game.js",
-      "bytes": 205
+      "bytes": 468
     },
     {
       "path": "open-data-domain/game.json",
@@ -32,7 +32,7 @@
     },
     {
       "path": "open-data-domain/index.js",
-      "bytes": 3503
+      "bytes": 10385
     },
     {
       "path": "project.config.json",
@@ -48,7 +48,7 @@
     },
     {
       "path": "src/ui/MiniView.ts",
-      "bytes": 50473
+      "bytes": 50869
     },
     {
       "path": "src/ui/kit.ts",
@@ -76,7 +76,7 @@
     "items": [
       {
         "name": "主包",
-        "bytes": 172756,
+        "bytes": 176269,
         "limit": 3355443,
         "target": 2694840,
         "ok": true
@@ -88,7 +88,7 @@
         "ok": true
       }
     ],
-    "message": "主包 0.16MB / 上限 3.20MB（目标 2.57MB） 通过；sub_theme 0.00MB / 上限 1.00MB 通过"
+    "message": "主包 0.17MB / 上限 3.20MB（目标 2.57MB） 通过；sub_theme 0.00MB / 上限 1.00MB 通过"
   },
   "notes": [
     "产物 = minigame/src（Canvas UI）+ client/src 的 core/app/game + shared（无引擎运行时、无图集、无 DOM）",

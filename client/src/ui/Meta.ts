@@ -171,19 +171,29 @@ export class MetaUI {
     el('rank-ver').textContent = verText;
     this.rankNote.textContent = note;
     if (entries.length === 0) {
-      this.rankList.innerHTML = '<div class="rank-empty">还没有成绩，先跑一局吧</div>';
+      // 三种零行状态要能区分：加载中 / 加载失败 / 真·空榜
+      const loading = verText === '加载中…';
+      const failed = !loading && verText.includes('失败');
+      const state = loading ? 'loading' : failed ? 'error' : 'empty';
+      const text = loading
+        ? '正在读取好友榜…'
+        : failed
+          ? '好友榜加载失败，关闭后可重试'
+          : tab === 'friend'
+            ? '还没有好友成绩，先跑一局吧'
+            : '还没有成绩，先跑一局吧';
+      this.rankList.innerHTML = `<div class="rank-empty rank-${state}">${text}</div>`;
       return;
     }
     this.rankList.innerHTML = entries
       .map(
         (e) => `<div class="rank-row${e.self ? ' self' : ''}">
           <span class="rank-no">${e.rank}</span>
-          <span class="rank-name">${esc(e.nickname)}${e.self ? '（我）' : ''}</span>
+          <span class="rank-name">${esc(e.nickname)}${e.self && e.nickname !== '我' ? '（我）' : ''}</span>
           <span class="rank-layers">${e.layers > 0 ? `${e.layers} 层` : ''}</span>
           <span class="rank-score">${e.score}</span>
         </div>`,
       )
       .join('');
-    void tab;
   }
 }

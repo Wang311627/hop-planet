@@ -17,6 +17,7 @@ import { Profile } from '../core/profile';
 import type { Tables } from '../core/tables';
 import type { IPlatform, DailyInfo, Features, RankEntry, RankSnapshot } from '../platform/IPlatform';
 import type { OpenDataBridge } from '../platform/openData';
+import { openDataErrorText } from '../platform/openDataProtocol';
 import { loadSubpackage, type SubpackageLoadResult } from '../platform/subpackage';
 import type { RewardedAdService } from '../platform/ads';
 import { GameSession, type RunResult } from '../game/GameSession';
@@ -646,12 +647,14 @@ export class AppCore {
             this.renderer.setTheme(THEME_COLORS[this.profile.theme] ?? null);
           }
         }
-        // 好友榜上报（真实微信：wx.setUserCloudStorage，由子域读取）
-        void this.openData.setMyRecord({
-          score: this.profile.best,
-          dailyScore: result.score,
-          dateKey: this.daily.dateKey,
-        });
+        // 好友榜上报（真实微信：postMessage 给子域，由子域调 wx.setUserCloudStorage）
+        void this.openData
+          .setMyRecord({
+            score: this.profile.best,
+            dailyScore: result.score,
+            dateKey: this.daily.dateKey,
+          })
+          .catch((err) => console.warn('[openData] 好友榜上报失败（不影响本局）', err));
       } else if (res.code === 4006 || res.code === 4007) {
         // 回放不一致：本地成绩作废，不提示具体原因（避免暴露校验细节）
         console.warn('[scoreSubmit] 回放校验拒绝', res.code, res.replayReason);
@@ -946,22 +949,30 @@ export class AppCore {
     this.view.setTab(tab);
     this.view.renderRank(tab, [], '加载中…', '');
     if (tab === 'friend') {
-      const list = await this.openData.getFriendRecords();
-      const entries: RankEntry[] = list.map((r, i) => ({
-        uidHash: r.openid,
-        nickname: r.nickname,
-        score: r.score,
-        layers: 0,
-        perfects: 0,
-        rank: i + 1,
-        self: r.openid === 'self',
-      }));
-      this.view.renderRank(
-        'friend',
-        entries,
-        `好友 ${entries.length} 人 · ${this.openData.mode === 'wx' ? '开放数据域' : 'Mock'}`,
-        '好友榜展示无尽最佳（wxgame.score）；每日成绩在 daily 字段，子域单独解析',
-      );
+      try {
+        const list = await this.openData.getFriendRecords();
+        if (this.rankTab !== 'friend') return; // 等待期间已切到每日榜，丢弃过期结果
+        const entries: RankEntry[] = list.map((r, i) => ({
+          uidHash: r.openid,
+          nickname: r.nickname,
+          score: r.score,
+          layers: 0,
+          perfects: 0,
+          rank: i + 1,
+          self: r.self === true || r.openid === 'self',
+        }));
+        this.view.renderRank(
+          'friend',
+          entries,
+          `好友 ${entries.length} 人 · ${this.openData.mode === 'wx' ? '开放数据域' : 'Mock'}`,
+          '好友榜展示无尽最佳（wxgame.score）；每日成绩在 daily 字段，子域单独解析',
+        );
+      } catch (err) {
+        console.warn('[rank] 好友榜加载失败', err);
+        if (this.rankTab !== 'friend') return;
+        // 超时 / 子域异常都要有明确错误态，不能停在“加载中…”或假空榜
+        this.view.renderRank('friend', [], '加载失败', openDataErrorText(err));
+      }
       return;
     }
 

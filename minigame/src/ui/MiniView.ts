@@ -1389,9 +1389,18 @@ export class MiniView implements AppView {
     let y = originY + ui.px(12);
 
     if (this.rankEntries.length === 0) {
-      ui.text(this.rankVer === '加载中…' ? '加载中…' : '还没有成绩，先跑一局吧', innerX + cw / 2, y + ui.px(12), {
+      const loading = this.rankVer === '加载中…';
+      const failed = !loading && this.rankVer.includes('失败');
+      const text = loading
+        ? '正在读取好友榜…'
+        : failed
+          ? '好友榜加载失败，关闭后可重试'
+          : this.rankTab === 'friend'
+            ? '还没有好友成绩，先跑一局吧'
+            : '还没有成绩，先跑一局吧';
+      ui.text(text, innerX + cw / 2, y + ui.px(12), {
         size: 12,
-        color: COLOR.dim,
+        color: failed ? COLOR.danger : loading ? COLOR.primary : COLOR.dim,
         align: 'center',
       });
       y += ui.px(40);
@@ -1401,7 +1410,7 @@ export class MiniView implements AppView {
         if (e.self) ui.fillRound({ x: innerX, y: y - ui.px(10), w: cw, h: rowH - ui.px(2) }, COLOR.self, ui.px(8));
         ui.text(String(e.rank), innerX + ui.px(10), y + ui.px(8), { size: 12, color: COLOR.faint, weight: 600 });
         const name = e.nickname.length > 8 ? `${e.nickname.slice(0, 8)}…` : e.nickname;
-        ui.text(`${name}${e.self ? '（我）' : ''}`, innerX + ui.px(38), y + ui.px(8), {
+        ui.text(`${name}${e.self && e.nickname !== '我' ? '（我）' : ''}`, innerX + ui.px(38), y + ui.px(8), {
           size: 12,
           weight: e.self ? 700 : 400,
           color: e.self ? COLOR.primary : COLOR.text,

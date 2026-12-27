@@ -37,7 +37,7 @@ W7 把它整段搬到 `app/AppCore.ts`，只通过 `AppView` 接口驱动界面�
 | 复活 | ✅ | 3 秒倒计时、分数/层数/个人最高、复活（广告关闭时走免费/金币兜底）、放弃 |
 | 次数用完弹窗 | ✅ | 「今日挑战次数已用完」+ 每天 3 次说明 + 加 1 次（处理中/金币不足提示）+ 明天再来 |
 | 商店 / 成就 | ✅ | 角色 4 个（购买/使用）、主题 4 个（解锁/使用）、成就 6 条（已领取/可领取/未达成）、分包加载进度；列表可拖动滚动，金币不足有 Toast |
-| 排行榜 | ✅ | 好友榜 / 每日 Top100 两个页签、自身高亮、加载中/空态、版本与说明；可滚动 |
+| 排行榜 | ✅ | 好友榜 / 每日 Top100 两个页签、自身高亮、加载中/空态/错误态、版本与说明；可滚动 |
 | 战绩卡 | ✅ | 1080×1440 Canvas 绘制，缩放展示，换一句文案、保存相册（`canvasToTempFilePath` + `saveImageToPhotosAlbum`） |
 
 没有做不了而放弃的项；唯一与 Web 不同的是**音效**：小游戏没有 WebAudio，
@@ -94,9 +94,8 @@ node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
    `node tools/build-minigame.mjs` 会校验这两个入口，缺失则直接失败。
 1. **没有微信开发者工具**：未执行「导入 `minigame/` → 编译 → 上传体验版」，未生成 `.wxapkg`；
    真机包体积、真机帧率与内存、开放数据域真实链路都需要在有工具的环境复验。
-2. **好友榜真连**：主域目前仍用 `createOpenDataBridge()` 的 Mock（主域不能直接读好友数据）；
-   `open-data-domain/` 已具备解析与排序，但主域 ↔ 子域的 `postMessage` 协议还没接上，
-   需要按 `wx.getOpenDataContext().postMessage({type:'friendBoard'})` 联调。
+2. **好友榜真机联调**：W7d 已接通主域 ↔ 子域协议（见 §8），并用假 wx 运行时做过完整往返；
+   仍需在微信开发者工具/真机用真实好友关系验证（需 AppID 与已授权好友数据）。
 3. **音效**：小游戏侧静音（无 WebAudio、也没有音频资源）；接真实音频需 `InnerAudioContext` + 资源。
 4. **云开发**：默认走 `wx.request` 到 HTTP 网关（开发者工具里改 `hop.api.base`）；
    要切云函数需设置 storage `hop.use.cloud=1` 并在入口 `wx.cloud.init`。
@@ -119,3 +118,39 @@ node tools/minigame-preview.mjs 8788     # http://127.0.0.1:8788/
   同意时若 `wx.getPrivacySetting` 显示需授权，调用 `wx.requirePrivacyAuthorize`；
   同时注册 `wx.onNeedPrivacyAuthorization`，官方触发时复用同一个自定义弹窗。
 - **未覆盖**：微信公众平台后台的隐私指引勾选/审核（需账号与 AppID），真机官方弹窗未验证。
+
+## 8. 好友榜开放数据域协议（W7d）
+
+微信只允许开放数据域（子域）读好友关系数据，主域必须用消息通信。W7d 接完后：
+
+```
+主域 WxOpenDataBridge                 子域 minigame/open-data-domain/index.js
+  OpenDataClient                        wx.onMessage
+    │  {v:1,type:'req',id,method,payload,ts}   │
+    ├──────── wx.getOpenDataContext().postMessage ────────►│
+    │                                      wx.getFriendCloudStorage({keyList:['score']})
+    │                                      wx.getUserCloudStorage / getUserInfo('selfOpenId')
+    │                                      parse score → {wxgame:{score,update_time}, daily:{score,dateKey}}
+    │                                      sort(分降序 → 先达成 → openid) + 标记/补齐自己
+    │  {v:1,type:'res',id,ok,data|error,ts}    │
+    │◄─────────────── wx.onMessage ───────────────────────┤
+    └─ 渲染好友榜（Web DOM / Canvas）
+```
+
+- **协议**：定义在 `client/src/platform/openDataProtocol.ts`，子域 `index.js` 保持纯 JS 同口径。
+  `method` 只有 `friendBoard` / `report`；请求带自增 + 时间戳 id。
+- **超时/重试**：单次 3s，超时重试 1 次（同一 id，最多 2 次）；业务错误（子域明确回 `ok:false`）
+  不重试；超时后迟到的响应、陌生 id、非法 JSON 一律丢弃，避免串号。
+- **错误码**：`TIMEOUT` / `NO_CONTEXT` / `SUB_DOMAIN_ERROR` / `INVALID_PAYLOAD` /
+  `UNSUPPORTED_METHOD` / `DISPOSED`，UI 显示「加载失败，关闭后可重试」并附文案。
+- **子域边界**：只调 wx 开放数据域 API，不引用主域模块、不访问 DOM/Canvas；
+  `open-data-domain/game.js` 是入口，`game.json` 完整，根 `game.json` 的
+  `openDataContext` 指向该目录。
+- **自己高亮**：子域用 `wx.getUserInfo({openIdList:['selfOpenId']})` 取自己 openid，
+  匹配好友项；若好友列表不含自己，再用 `wx.getUserCloudStorage` 补一条并标 `self: true`。
+- **Mock 兜底**：浏览器 / 无 wx / 单测仍走 `MockOpenDataBridge`（20 账号 + 自己上报）；
+  微信运行时只要有 `getOpenDataContext` 就一定走真实协议，不会静默回退 Mock。
+- **测试**：`client/tests/w7d-open-data-protocol.test.ts`（校验/路由/超时重试/迟到响应）、
+  `client/tests/w7d-open-data-integration.test.ts`（假 wx 双上下文 + 真实子域 index.js，
+  覆盖排序、daily 解析、空数据、好友接口失败、上报、非法消息、超时、入口结构）。
+- **未覆盖**：真实 AppID / 开发者工具 / 真机好友数据（容器内没有微信运行时）。

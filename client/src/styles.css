@@ -1002,6 +1002,21 @@ button {
   color: rgba(232, 244, 255, 0.5);
 }
 
+.rank-empty.loading {
+  color: var(--mint);
+  animation: rank-pulse 1.2s ease-in-out infinite;
+}
+
+.rank-empty.error {
+  color: rgba(255, 138, 138, 0.9);
+}
+
+@keyframes rank-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 /* 窄屏兜底：首页 pills / 按钮不再横向溢出（W5 新增金币胶囊后） */
 .pills {
   flex-wrap: wrap;
