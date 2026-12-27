@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  w4:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install client deps
+        working-directory: client
+        run: npm install --no-audit --no-fund
+
+      - name: Install server deps
+        working-directory: server
+        run: npm install --no-audit --no-fund
+
+      - name: Build configs (CSV → shared/config + client assets)
+        working-directory: client
+        run: npm run config
+
+      - name: Verify shared hashes (client / server / cloud bundle)
+        run: node tools/verify-shared.mjs
+
+      - name: Client typecheck
+        working-directory: client
+        run: npm run typecheck
+
+      - name: Client tests (含 50 局回放对拍)
+        working-directory: client
+        run: npm test
+
+      - name: Server tests (5 接口 + 24 错误码 + 每日挑战 + 存档合并)
+        working-directory: server
+        run: npm test
+
+      - name: Build cloud functions
+        working-directory: server
+        run: npm run build:cloud

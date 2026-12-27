@@ -28,6 +28,7 @@ export interface ProfileData {
   perfectsTotal: number;
   dailyDate: string;
   dailyUsed: number;
+  dailyLimit: number;
   guideDone: boolean;
   firstPerfect: boolean;
   sfx: boolean;
@@ -42,6 +43,7 @@ const EMPTY: ProfileData = {
   perfectsTotal: 0,
   dailyDate: '',
   dailyUsed: 0,
+  dailyLimit: DAILY_FREE_ATTEMPTS,
   guideDone: false,
   firstPerfect: false,
   sfx: true,
@@ -124,7 +126,35 @@ export class Profile {
   }
 
   dailyLeft(): number {
-    return Math.max(0, DAILY_FREE_ATTEMPTS - this.data.dailyUsed);
+    return Math.max(0, this.data.dailyLimit - this.data.dailyUsed);
+  }
+
+  /** 服务端权威的今日次数（W4：不再由客户端自增决定能否开局） */
+  syncDaily(dateKey: string, used: number, limit: number): void {
+    this.data.dailyDate = dateKey;
+    this.data.dailyUsed = Math.max(0, Math.round(used));
+    this.data.dailyLimit = Math.max(0, Math.round(limit));
+    this.save();
+  }
+
+  /** 登录时合并本地旧存档：只升不降，随后立即 save 推给服务端 */
+  hydrateFromServer(save: { bestScore: number; bestLayers: number; bestCombo?: number }): void {
+    this.data.best = Math.max(this.data.best, Math.round(save.bestScore));
+    this.data.bestLayers = Math.max(this.data.bestLayers, Math.round(save.bestLayers));
+    if (Number.isFinite(save.bestCombo)) {
+      this.data.bestCombo = Math.max(this.data.bestCombo, Math.round(save.bestCombo as number));
+    }
+    this.save();
+  }
+
+  /** 服务端权威存档（bestLayers 以服务端为准） */
+  applyServerSave(save: { bestScore: number; bestLayers: number; bestCombo?: number }): void {
+    this.data.best = Math.max(0, Math.round(save.bestScore));
+    this.data.bestLayers = Math.max(0, Math.round(save.bestLayers));
+    if (Number.isFinite(save.bestCombo)) {
+      this.data.bestCombo = Math.max(0, Math.round(save.bestCombo as number));
+    }
+    this.save();
   }
 
   /** 开局计入一次今日挑战（与 W1 一致：原型不强制拦截，只展示剩余次数） */

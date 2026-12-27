@@ -1,0 +1,14 @@
+{
+  "algorithm": "sha256",
+  "files": {
+    "shared/rng.js": "ea5a4d0e610c47ab9452cacae28632d870841a937731656384a4dda3451d0c9c",
+    "shared/judge.js": "9b2381ea51046da928aa60213a88b772253283b15bb4f8e7fa2fd9c40c0edf7f",
+    "shared/score.js": "f836ca7488296b5271002c9210cab4aef94c5a944bfc21cd8c440f67d2b1da17",
+    "shared/tb_charge.json": "a28eb24d194779594d939f8cf8552aa5e420961e88b7e92bf75e4e58cbfc181b",
+    "shared/tables.js": "41790cf08108637a6753812f19058f212b99700ff8f449a88ed37836ff9d50e0",
+    "shared/generator.js": "04fa6ba1dae829623a9637b309f04f69b4bb5ea3ae13fcdf52d8a337eaa3561f",
+    "shared/charge.js": "e34ef431469ac58ba5bc04a235bf1c06b20829812397d7eac992b14c96a443bd",
+    "shared/trace.js": "89117e35508479da3df1015e16ba52347b726ae6ed401ca925982d03e62b5074",
+    "shared/replay.js": "dd98ae15a0f60e4bcc2c0abede5729cc27999fe694261a25ed59af13b82d5cdb"
+  }
+}

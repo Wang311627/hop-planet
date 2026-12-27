@@ -11,6 +11,8 @@ import { judgeLanding, type JudgeOutput } from '../core/judge';
 import { ScoreSystem } from '../core/score';
 import { Q, UNIT_MICRO, unitQ, type Tables } from '../core/tables';
 import type { Layer, PlanetInfo, SessionSnapshot } from '../core/types';
+import type { ReviveRecord } from '../../../shared/types.js';
+import { ReplayRecorder } from '../../../shared/trace.js';
 import { ChargeStateMachine } from './ChargeStateMachine';
 
 export type GamePhase = 'READY' | 'IDLE' | 'CHARGING' | 'JUMPING' | 'LANDING_LOCK' | 'FALLING' | 'GAMEOVER';
@@ -51,6 +53,12 @@ export interface RunResult {
   seed: number;
   /** 本局是否用过复活（W3 复活门槛） */
   revived: boolean;
+  /** 复活点（服务端回放必须用，§9.2） */
+  revives: ReviveRecord[];
+  /** varint+差分后的逐跳蓄力（base64，≤1024B） */
+  trace: string;
+  /** trace 是否因超 1KB 被截断（服务端退化为抽样重放） */
+  truncated: boolean;
   /** 失败归因（计划 §4.3 / W1 原型 missInfo） */
   missInfo: MissInfo | null;
 }
@@ -94,6 +102,11 @@ export class GameSession {
 
   /** 本局已复活次数（每局上限 REVIVE_PER_GAME） */
   reviveCount = 0;
+
+  /** 回放录制：每次真正起跳才 push（死区/误触不入 trace） */
+  private readonly recorder = new ReplayRecorder();
+  /** 复活点（层号 + 类型），服务端回放按层号重放连击归 1 */
+  readonly revives: ReviveRecord[] = [];
 
   playerXQ = 0;
   playerYQ = 0;
@@ -139,6 +152,8 @@ export class GameSession {
     this.result = null;
     this.paused = false;
     this.reviveCount = 0;
+    this.recorder.reset();
+    this.revives.length = 0;
     const start = this.gen.getLayer(1)!;
     this.playerXQ = start.xQ;
     this.playerYQ = start.yQ;
@@ -214,10 +229,12 @@ export class GameSession {
    * 复活：原地回到失败平台，分数/层数/金币保留，连击归 1（§4.6）。
    * 清空易碎计时与跳跃中间态，避免复活后 1 帧内再次判死。
    */
-  revive(): boolean {
+  revive(type: 'ad' | 'ticket' = 'ad'): boolean {
     if (!this.canRevive()) return false;
     this.reviveCount += 1;
     const layer = this.currentLayer;
+    // 死亡时站在哪一层，复活点就记哪一层；traceIndex 让服务端精确复现"连击归 1"
+    this.revives.push({ layer: this.layerIndex, type, traceIndex: this.recorder.count });
     this.playerXQ = layer.xQ;
     this.playerYQ = layer.yQ;
     this.jump = null;
@@ -328,6 +345,7 @@ export class GameSession {
     };
     this.phase = 'JUMPING';
     this.fragileRemainMs = null; // 离开易碎平台，计时作废
+    this.recorder.push(chargeMs);
     this.hooks.onJump?.(chargeMs);
   }
 
@@ -413,6 +431,7 @@ export class GameSession {
 
   private finish(): void {
     this.phase = 'GAMEOVER';
+    const trace = this.recorder.serialize();
     this.result = {
       score: this.score.score,
       layers: this.score.layers,
@@ -423,6 +442,9 @@ export class GameSession {
       cause: this.fallCause,
       seed: this.seed,
       revived: this.reviveCount > 0,
+      revives: this.revives.slice(),
+      trace: trace.b64,
+      truncated: trace.truncated,
       missInfo: this.missInfo,
     };
     this.hooks.onGameOver?.(this.result);

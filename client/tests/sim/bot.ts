@@ -42,6 +42,7 @@ export interface RunRecord {
   seed: number;
   layers: number;
   score: number;
+  coin: number;
   durationMs: number;
   cause: string;
   jumps: JumpRecord[];
@@ -54,6 +55,11 @@ export interface RunRecord {
   first8Attempts: number;
   first8Misses: number;
   perfects: number;
+  maxCombo: number;
+  /** 回放数据（W4：客户端 trace → 服务端重放） */
+  trace: string;
+  truncated: boolean;
+  revives: { layer: number; type: 'ad' | 'ticket' }[];
 }
 
 const MAX_LAYERS = 120;
@@ -75,7 +81,12 @@ function tickFor(session: GameSession, ms: number): void {
   }
 }
 
-export function playRun(seed: number, profile: BotProfile, noiseSeed: number): RunRecord {
+export function playRun(
+  seed: number,
+  profile: BotProfile,
+  noiseSeed: number,
+  opts: { reviveOnce?: boolean } = {},
+): RunRecord {
   const tables = getTables();
   const rng = mulberry32(noiseSeed);
   const gauss = (): number => {
@@ -115,7 +126,15 @@ export function playRun(seed: number, profile: BotProfile, noiseSeed: number): R
   let first8Misses = 0;
   // 用函数读取 phase，避免 TS 对 session.phase 做不可变收窄（tick 内部会改状态）
   const phase = (): string => session.phase;
-  while (session.phase !== 'GAMEOVER' && session.layerIndex < MAX_LAYERS && guard++ < 200) {
+  while (guard++ < 200 && session.layerIndex < MAX_LAYERS) {
+    if (phase() === 'GAMEOVER') {
+      // 复活局：验证"回放必须复现 combo 归 1 + 站位回平台中心"
+      if (opts.reviveOnce && session.canRevive()) {
+        session.revive('ad');
+        continue;
+      }
+      break;
+    }
     if (session.phase === 'LANDING_LOCK') {
       // 冰晶打滑：落地即按，验证输入缓冲在真实链路上不吞键
       session.press();
@@ -161,6 +180,7 @@ export function playRun(seed: number, profile: BotProfile, noiseSeed: number): R
     seed,
     layers: result?.layers ?? snapshot.layer - 1,
     score: result?.score ?? snapshot.score,
+    coin: result?.coin ?? 0,
     durationMs: result?.durationMs ?? Math.round(snapshot.runMs),
     cause: result?.cause ?? 'layer_cap',
     jumps,
@@ -170,6 +190,10 @@ export function playRun(seed: number, profile: BotProfile, noiseSeed: number): R
     first8Attempts,
     first8Misses,
     perfects: jumps.filter((j) => j.tier === 'PERFECT').length,
+    maxCombo: result?.maxCombo ?? snapshot.maxCombo,
+    trace: result?.trace ?? '',
+    truncated: result?.truncated ?? false,
+    revives: result?.revives ?? [],
   };
 }
 

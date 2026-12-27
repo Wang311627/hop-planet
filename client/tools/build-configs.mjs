@@ -18,6 +18,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CSV_DIR = join(ROOT, 'config/csv');
 const OUT_DIR = join(ROOT, 'src/assets/configs');
+/** 三端共享目录：客户端、本地 Node 服务、云函数都从这里读，构建脚本负责写入 */
+const SHARED_DIR = resolve(ROOT, '..', 'shared');
+const SHARED_CONFIG_DIR = join(SHARED_DIR, 'config');
 
 /** 与客户端表名一致的映射（§5.1） */
 const TABLES = [
@@ -140,20 +143,35 @@ function assertChargeTable(table) {
 }
 
 function writeJson(name, data) {
-  writeFileSync(join(OUT_DIR, `${name}.json`), JSON.stringify(data) + '\n');
+  const text = JSON.stringify(data) + '\n';
+  mkdirSync(OUT_DIR, { recursive: true });
+  mkdirSync(SHARED_CONFIG_DIR, { recursive: true });
+  writeFileSync(join(OUT_DIR, `${name}.json`), text);
+  writeFileSync(join(SHARED_CONFIG_DIR, `${name}.json`), text);
+}
+
+/** tb_charge 单独放 shared 根目录（技术方案 §7.4：云函数顶层 require 常驻） */
+function writeCharge(data) {
+  const text = JSON.stringify(data) + '\n';
+  writeFileSync(join(SHARED_DIR, 'tb_charge.json'), text);
 }
 
 function main() {
   mkdirSync(OUT_DIR, { recursive: true });
+  mkdirSync(SHARED_CONFIG_DIR, { recursive: true });
+  mkdirSync(SHARED_DIR, { recursive: true });
   const available = new Set(readdirSync(CSV_DIR));
   const built = [];
+  const bundle = {};
   for (const [file, tableName, shape] of TABLES) {
     if (!available.has(file)) {
       console.warn(`[config] 跳过缺失文件 ${file}`);
       continue;
     }
     const rows = loadTable(file);
-    writeJson(tableName, shape === 'key' ? toKeyed(rows) : rows);
+    const data = shape === 'key' ? toKeyed(rows) : rows;
+    bundle[tableName] = data;
+    writeJson(tableName, data);
     built.push(`${tableName}(${rows.length})`);
   }
 
@@ -161,9 +179,20 @@ function main() {
   const charge = buildChargeTable(global);
   assertChargeTable(charge);
   writeJson('tb_charge', charge);
+  writeCharge(charge);
   built.push(`tb_charge(${charge.length})`);
 
-  console.log(`[config] 已生成 ${built.length} 张表 → src/assets/configs`);
+  // 云函数 / Node 服务直接 import 这份 JS，部署时无需带 JSON 文件
+  bundle.tb_charge = charge;
+  const generated =
+    '/**\n' +
+    ' * 自动生成，请勿手改（client/tools/build-configs.mjs）。\n' +
+    ' * 来源：client/config/csv/*.csv；客户端打包 JSON、服务端 import 本文件，三端同源。\n' +
+    ' */\n' +
+    `export const CONFIG = ${JSON.stringify(bundle)};\n`;
+  writeFileSync(join(SHARED_DIR, 'config.generated.js'), generated);
+
+  console.log(`[config] 已生成 ${built.length} 张表 → src/assets/configs + shared/config`);
   console.log(`[config] ${built.join(', ')}`);
 }
 

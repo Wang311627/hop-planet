@@ -1,0 +1,16 @@
+{
+  "name": "hop-planet-server",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "跳跳星球 W4 服务端（微信云开发 handler 契约 + 本地 Node 适配）",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "test": "node --test tests/*.test.js",
+    "build:cloud": "node tools/build-cloud.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}

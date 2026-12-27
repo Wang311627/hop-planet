@@ -1,0 +1,196 @@
+/**
+ * 浏览器 / Node 用的 HTTP 适配器（W4 默认实现）
+ *
+ * 请求体与云函数 event 同构：{ uid, token, version, payload }
+ * 本地由 server/ 提供同构 handler；线上把 base 换成云开发 HTTP 网关即可。
+ */
+
+import {
+  CLIENT_VERSION,
+  type AdVerifyRequest,
+  type AdVerifyResult,
+  type DailyInfo,
+  type IPlatform,
+  type LoginResult,
+  type SaveRequest,
+  type SaveResult,
+  type ScoreSubmitPayload,
+  type ScoreSubmitResult,
+  type ServerConfig,
+} from './IPlatform';
+
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+const DEVICE_KEY = 'hop.device.id';
+
+function newDeviceId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return `web-${c.randomUUID()}`;
+  return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function storageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
+
+export class HttpAdapter implements IPlatform {
+  readonly name = 'http';
+  readonly recentEvents: { event: string; params?: Record<string, number | string> }[] = [];
+
+  private uid = '';
+  private token = '';
+  private readonly deviceId: string;
+
+  constructor(private readonly base = API_BASE) {
+    this.deviceId = storageGet(DEVICE_KEY) ?? newDeviceId();
+    storageSet(DEVICE_KEY, this.deviceId);
+  }
+
+  async init(): Promise<void> {
+    this.uid = storageGet('hop.uid') ?? '';
+    this.token = storageGet('hop.token') ?? '';
+  }
+
+  /** 健康检查：服务端可达才走真实接口 */
+  async health(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.base}/api/health`, { method: 'GET' });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  private async request<T>(action: string, payload: unknown): Promise<{ code: number; message?: string; data?: T }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(`${this.base}/api/${action}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          uid: this.uid,
+          token: this.token,
+          version: CLIENT_VERSION,
+          payload,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as { code: number; message?: string; data?: T };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async login(options?: { dailyEnter?: boolean }): Promise<LoginResult> {
+    const r = await this.request<Omit<LoginResult, 'code' | 'message'>>('login', {
+      loginCode: this.deviceId,
+      deviceId: this.deviceId,
+      dailyEnter: options?.dailyEnter === true,
+    });
+    const data = r.data;
+    if (r.code === 0 && data?.uid && data.token) {
+      this.uid = data.uid;
+      this.token = data.token;
+      storageSet('hop.uid', this.uid);
+      storageSet('hop.token', this.token);
+    }
+    return { code: r.code, message: r.message, ...(data ?? {}) };
+  }
+
+  async fetchConfig(): Promise<ServerConfig> {
+    const r = await this.request<Omit<ServerConfig, 'code' | 'message'>>('config', {});
+    return { code: r.code, message: r.message, ...(r.data ?? {}) };
+  }
+
+  async save(req: SaveRequest): Promise<SaveResult> {
+    const r = await this.request<Omit<SaveResult, 'code' | 'message'>>('save', {
+      deviceId: this.deviceId,
+      ...req,
+    });
+    return { code: r.code, message: r.message, ...(r.data ?? {}) };
+  }
+
+  async adVerify(req: AdVerifyRequest): Promise<AdVerifyResult> {
+    const r = await this.request<Omit<AdVerifyResult, 'code' | 'message'>>('adVerify', req);
+    return { code: r.code, message: r.message, ...(r.data ?? {}) };
+  }
+
+  async submitScore(payload: ScoreSubmitPayload): Promise<ScoreSubmitResult> {
+    const r = await this.request<{
+      accepted: boolean;
+      coin: number;
+      best: number;
+      isNewBest: boolean;
+      bestLayers: number;
+      dailyRank: number;
+      daily: { used: number; limit: number; left: number };
+      sign: string;
+      replayOk: boolean;
+      replayReason: string;
+    }>('scoreSubmit', payload);
+    const d = r.data;
+    return {
+      code: r.code,
+      message: r.message,
+      accepted: d?.accepted ?? false,
+      coinEarned: d?.coin ?? 0,
+      best: d?.best,
+      isNewBest: d?.isNewBest,
+      bestLayers: d?.bestLayers,
+      dailyRank: d?.dailyRank,
+      daily: d?.daily,
+      sign: d?.sign,
+      replayOk: d?.replayOk,
+      replayReason: d?.replayReason,
+    };
+  }
+
+  async enterDaily(): Promise<{ code: number; daily?: DailyInfo; message?: string }> {
+    const res = await this.login({ dailyEnter: true });
+    return { code: res.code, daily: res.daily, message: res.message };
+  }
+
+  getStorage(key: string): string | null {
+    return storageGet(key);
+  }
+
+  setStorage(key: string, value: string): void {
+    storageSet(key, value);
+  }
+
+  vibrate(level: number): void {
+    if (level <= 0) return;
+    navigator.vibrate?.(level >= 3 ? [24, 30, 24] : level === 2 ? 18 : 10);
+  }
+
+  async share(text: string): Promise<void> {
+    if (navigator.share) {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch {
+        /* 用户取消 */
+      }
+    }
+    this.track('share_fallback', { len: text.length });
+  }
+
+  track(event: string, params?: Record<string, number | string>): void {
+    this.recentEvents.push({ event, params });
+    if (this.recentEvents.length > 50) this.recentEvents.shift();
+    if (import.meta.env.DEV) console.debug('[track]', event, params ?? '');
+  }
+}

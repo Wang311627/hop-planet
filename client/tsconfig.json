@@ -8,11 +8,12 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "resolveJsonModule": true,
+    "allowJs": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "types": ["vite/client"]
   },
-  "include": ["src", "tests", "tools"]
+  "include": ["src", "tests", "tools", "../shared"]
 }

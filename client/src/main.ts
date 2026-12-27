@@ -13,12 +13,13 @@
  */
 
 import './styles.css';
-import { getTables } from './core/tables';
-import { seedHex } from './core/rng';
+import { getTables, bundleFromServerTables } from './core/tables';
+import { dateKeyCN, deriveSeed, seedHex } from './core/rng';
 import { canOfferRevive } from './core/revive';
 import { Profile } from './core/profile';
 import { isMilestone, nextMilestone } from './core/milestones';
 import { createPlatform } from './platform/createPlatform';
+import type { DailyInfo, ServerProfile } from './platform/IPlatform';
 import { GameSession, type RunResult } from './game/GameSession';
 import { CameraRig } from './game/CameraRig';
 import { IsoRenderer } from './game/IsoRenderer';
@@ -31,9 +32,35 @@ const REVIVE_SECONDS = 3;
 
 async function boot(): Promise<void> {
   const bootStart = performance.now();
-  const tables = getTables();
   const platform = await createPlatform();
-  const daily = await platform.requestDailySeed();
+
+  // W4：login → config 都走真实接口；失败才退回离线数据（保底可玩）
+  let daily: DailyInfo;
+  let serverProfile: ServerProfile | null = null;
+  try {
+    const auth = await platform.login();
+    if (auth.code !== 0 || !auth.daily) throw new Error(`login ${auth.code} ${auth.message ?? ''}`);
+    const cfg = await platform.fetchConfig();
+    if (cfg.code !== 0) throw new Error(`config ${cfg.code} ${cfg.message ?? ''}`);
+    if (cfg.tables && Object.keys(cfg.tables).length > 0) {
+      getTables(bundleFromServerTables(cfg.tables));
+    }
+    daily = cfg.daily ?? auth.daily;
+    serverProfile = auth.profile ?? null;
+  } catch (err) {
+    console.warn('[boot] 服务端不可用，使用离线 seed（成绩不上传）', err);
+    daily = {
+      dateKey: dateKeyCN(),
+      algoVer: 1,
+      seed: deriveSeed(dateKeyCN(), 1, 'HOP_PLANET_W4_OFFLINE_SALT'),
+      used: 0,
+      limit: 3,
+      left: 3,
+      local: true,
+    };
+  }
+
+  const tables = getTables();
   const profile = new Profile(
     {
       get: (k) => platform.getStorage(k),
@@ -41,6 +68,8 @@ async function boot(): Promise<void> {
     },
     daily.dateKey,
   );
+  if (serverProfile) profile.hydrateFromServer(serverProfile);
+  if (!daily.local) profile.syncDaily(daily.dateKey, daily.used, daily.limit);
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new IsoRenderer(canvas, tables);
@@ -50,6 +79,7 @@ async function boot(): Promise<void> {
 
   let running = false;
   let recorded = false;
+  let submitted = false;
   let runBestBefore = profile.best;
   let hitStopMs = 0;
   let chargeToneOn = false;
@@ -66,15 +96,21 @@ async function boot(): Promise<void> {
   let quipIdx = 0;
 
   const hud = new Hud(tables, {
-    onStart: () => startRun(),
-    onRestart: () => startRun(),
+    onStart: () => {
+      void startRun();
+    },
+    onRestart: () => {
+      void startRun();
+    },
     onPause: () => pauseGame(),
     onResume: () => {
       session.resume();
       hud.hidePause();
     },
     onHome: () => goHome(),
-    onRevive: () => doRevive(),
+    onRevive: () => {
+      void doRevive();
+    },
     onReviveSkip: () => closeReviveToResult(),
     onToggleSound: () => {
       sfx.unlock();
@@ -237,13 +273,35 @@ async function boot(): Promise<void> {
     }, 1000);
   }
 
-  function doRevive(): void {
+  async function doRevive(): Promise<void> {
     const pending = pendingRevive;
     if (!pending) return;
     const { result } = pending;
-    clearRevive();
     platform.track('revive_click', { layer: result.layers, score: result.score, cost_type: 'ad' });
-    // W3 没有广告 SDK：Mock 直接视为看完；W5 接激励视频后只替换这一处
+
+    // 服务端复核复活门槛（4005 静默拒绝）；网络失败时按本地门槛继续，避免打断玩家
+    try {
+      const ad = await platform.adVerify({
+        scene: 'revive',
+        runScore: result.score,
+        nonce: makeNonce(),
+      });
+      if (ad.code === 4005) {
+        hud.toast('本局分数未达复活门槛');
+        closeReviveToResult();
+        return;
+      }
+      if (ad.code !== 0) {
+        hud.toast(ad.message ?? '广告校验失败，请稍后再试');
+        closeReviveToResult();
+        return;
+      }
+    } catch (err) {
+      console.warn('[revive] adVerify 网络失败，按本地门槛继续', err);
+    }
+
+    clearRevive();
+    // W5 接激励视频后只替换此处（广告看完 → 调 server 校验 → revive）
     if (!session.revive()) {
       finalizeResult(result);
       return;
@@ -273,17 +331,9 @@ async function boot(): Promise<void> {
       cause: result.cause,
       seed: result.seed,
     });
-    void platform.submitScore({
-      seed: result.seed,
-      score: result.score,
-      layers: result.layers,
-      perfects: result.perfects,
-      maxCombo: result.maxCombo,
-      durationMs: result.durationMs,
-      traces: [],
-    });
     sfx.gameOver();
 
+    // 成绩提交放到 finalizeResult（复活后才是完整一局，trace 才完整）
     const gate = canOfferRevive({ score: result.score, best: profile.best, revived: result.revived });
     if (gate.eligible) beginReviveOffer(result);
     else finalizeResult(result);
@@ -365,6 +415,81 @@ async function boot(): Promise<void> {
     });
     sfx.result(isNewBest);
     refreshHomeMeta();
+
+    // 一局只提交一次：复活后 result 已包含完整 trace / revives
+    if (!submitted) {
+      submitted = true;
+      void submitRun(result);
+      void saveProfile();
+    }
+  }
+
+  /** 生成 runId（服务端用于幂等与 1% 抽检） */
+  function newRunId(): string {
+    return `r_${daily.dateKey}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function makeNonce(): string {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  /** 成绩提交：服务端按 trace 重放，分数一致才入榜/发币 */
+  async function submitRun(result: RunResult): Promise<void> {
+    try {
+      const res = await platform.submitScore({
+        mode: 'daily',
+        runId: newRunId(),
+        seed: result.seed,
+        score: result.score,
+        layers: result.layers,
+        perfects: result.perfects,
+        maxCombo: result.maxCombo,
+        coin: result.coin,
+        durationMs: result.durationMs,
+        revives: result.revives,
+        trace: result.trace,
+        truncated: result.truncated,
+      });
+      if (res.code === 0) {
+        if (typeof res.best === 'number') {
+          profile.applyServerSave({
+            bestScore: res.best,
+            bestLayers: res.bestLayers ?? profile.bestLayers,
+          });
+        }
+        if (res.daily) profile.syncDaily(daily.dateKey, res.daily.used, res.daily.limit);
+        if (res.coinEarned > 0) hud.toast(`金币 +${res.coinEarned}`);
+      } else if (res.code === 4006 || res.code === 4007) {
+        // 回放不一致：本地成绩作废，不提示具体原因（避免暴露校验细节）
+        console.warn('[scoreSubmit] 回放校验拒绝', res.code, res.replayReason);
+      }
+      refreshHomeMeta();
+    } catch (err) {
+      console.warn('[scoreSubmit] 网络失败，成绩仅本地', err);
+    }
+  }
+
+  /** 存档合并：bestLayers 以服务端返回为准 */
+  async function saveProfile(): Promise<void> {
+    try {
+      const res = await platform.save({
+        op: 'merge',
+        patch: {
+          bestScore: profile.best,
+          bestLayers: profile.bestLayers,
+          bestCombo: profile.bestCombo,
+        },
+      });
+      if (res.code === 0 && res.serverAuthoritative) {
+        profile.applyServerSave({
+          bestScore: res.serverAuthoritative.bestScore,
+          bestLayers: res.serverAuthoritative.bestLayers,
+        });
+        refreshHomeMeta();
+      }
+    } catch (err) {
+      console.warn('[save] 网络失败，存档仅本地', err);
+    }
   }
 
   function drawCurrentCard(): void {
@@ -411,9 +536,28 @@ async function boot(): Promise<void> {
     }
   }
 
-  function startRun(): void {
-    profile.consumeDaily();
+  async function startRun(): Promise<void> {
+    // 每日挑战次数由服务端扣减（login.dailyEnter），第 4 次返回 4001
+    let enter: { code: number; daily?: DailyInfo; message?: string } | null = null;
+    try {
+      enter = await platform.enterDaily();
+    } catch (err) {
+      console.warn('[startRun] enterDaily 网络失败，按本地次数继续', err);
+    }
+    if (enter?.code === 4001) {
+      hud.toast('今日挑战次数已用尽，明日再来');
+      refreshHomeMeta();
+      return;
+    }
+    if (enter?.code === 0 && enter.daily) {
+      daily = { ...daily, ...enter.daily };
+      profile.syncDaily(daily.dateKey, daily.used, daily.limit);
+    } else if (daily.local) {
+      profile.consumeDaily();
+    }
+
     recorded = false;
+    submitted = false;
     runBestBefore = profile.best;
     hitStopMs = 0;
     session.start(daily.seed);
@@ -504,6 +648,8 @@ async function boot(): Promise<void> {
   hud.setSoundOn(profile.sfx);
   hud.setHapticOn(profile.haptic);
   refreshHomeMeta();
+  // 把本地旧存档推到服务端（bestLayers 由服务端 max 合并）
+  if (!daily.local) void saveProfile();
 
   // 明日种子倒计时（1 秒粒度）
   window.setInterval(() => hud.setCountdown(Profile.countdownToNextDay()), 1000);
