@@ -78,6 +78,19 @@ export class IsoRenderer {
   /** 吸附后的角色抖动剩余时间（"被吸回"必须有可感知的位移） */
   private snapWobbleMs = 0;
   private static readonly SNAP_WOBBLE_MS = 280;
+  /** W5：当前角色与主题（商店购买后立即换装 / 换配色） */
+  private roleId = 'role_01';
+  private themeColor: string | null = null;
+
+  /** 切换角色外观（role_01 圆形 / role_02 方形 / role_03 小一号 / role_04 猫耳） */
+  setRole(roleId: string): void {
+    this.roleId = roleId;
+  }
+
+  /** 切换主题背景基色（默认苔原为程序化配色） */
+  setTheme(color: string | null): void {
+    this.themeColor = color;
+  }
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -145,8 +158,9 @@ export class IsoRenderer {
 
   private drawBackground(planet: PlanetInfo, camera: CameraRig): void {
     const ctx = this.ctx;
-    const top = mix(planet.themeColor, [8, 10, 22], 0.72);
-    const bottom = mix(planet.themeColor, [4, 5, 12], 0.93);
+    const base = this.themeColor ?? planet.themeColor;
+    const top = mix(base, [8, 10, 22], 0.72);
+    const bottom = mix(base, [4, 5, 12], 0.93);
     const g = ctx.createLinearGradient(0, 0, 0, this.h);
     g.addColorStop(0, `rgb(${top[0]},${top[1]},${top[2]})`);
     g.addColorStop(1, `rgb(${bottom[0]},${bottom[1]},${bottom[2]})`);
@@ -311,7 +325,9 @@ export class IsoRenderer {
     // 蓄力下蹲（视觉）
     const charging = session.phase === 'CHARGING';
     const squash = charging ? 1 - Math.min(0.22, session.snapshot().chargeP * 0.22) : 1;
-    const r = 34 * this.scale;
+    // 角色皮肤（W5 商店）：方块君方形、豆丁小一号、喵喵带猫耳
+    const sizeMul = this.roleId === 'role_03' ? 0.82 : 1;
+    const r = 34 * this.scale * sizeMul;
     const bodyW = r;
     const bodyH = r * squash;
 
@@ -319,14 +335,40 @@ export class IsoRenderer {
     ctx.translate(pos.x, pos.y);
     const bodyGrad = ctx.createLinearGradient(0, -bodyH, 0, bodyH);
     bodyGrad.addColorStop(0, '#ffffff');
-    bodyGrad.addColorStop(1, '#b9e5ff');
+    bodyGrad.addColorStop(1, this.roleId === 'role_04' ? '#ffd6e8' : this.roleId === 'role_02' ? '#cfe4ff' : '#b9e5ff');
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
-    ctx.ellipse(0, -bodyH * 0.55, bodyW * 0.85, bodyH, 0, 0, Math.PI * 2);
+    if (this.roleId === 'role_02') {
+      // 方块君：圆角方体
+      const w = bodyW * 1.5;
+      const h = bodyH * 1.7;
+      const rad = bodyW * 0.22;
+      ctx.moveTo(-w / 2 + rad, -h);
+      ctx.arcTo(w / 2, -h, w / 2, 0, rad);
+      ctx.arcTo(w / 2, 0, -w / 2, 0, rad);
+      ctx.arcTo(-w / 2, 0, -w / 2, -h, rad);
+      ctx.arcTo(-w / 2, -h, w / 2, -h, rad);
+      ctx.closePath();
+    } else {
+      ctx.ellipse(0, -bodyH * 0.55, bodyW * 0.85, bodyH, 0, 0, Math.PI * 2);
+    }
     ctx.fill();
     ctx.strokeStyle = 'rgba(20,30,50,0.55)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    // 喵喵：两只猫耳
+    if (this.roleId === 'role_04') {
+      ctx.fillStyle = '#ffe6f2';
+      for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(sx * bodyW * 0.62, -bodyH * 1.35);
+        ctx.lineTo(sx * bodyW * 0.12, -bodyH * 1.18);
+        ctx.lineTo(sx * bodyW * 0.52, -bodyH * 0.92);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
 
     // 眼睛：朝向下一平台
     const next = session.nextLayer;

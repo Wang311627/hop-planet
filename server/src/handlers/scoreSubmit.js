@@ -12,6 +12,7 @@ import { checkVersion, requireUser, signScore } from '../auth.js';
 import { tables } from '../config.js';
 import { defaultContext } from '../context.js';
 import { fail, ok } from '../errors.js';
+import { applyAchievements, achievementBoard } from '../achievements.js';
 import { replayRun } from '../../../shared/replay.js';
 import { fnv1a32 } from '../../../shared/rng.js';
 import { decodeTrace } from '../../../shared/trace.js';
@@ -184,6 +185,9 @@ export async function main(event = {}, ctx = defaultContext) {
   save.runs += 1;
   save.perfectsTotal += perfects;
 
+  // 成就金币由服务端判发（幂等）：连续提交同一 bestLayers 不会重复发币
+  const ach = applyAchievements(ctx.store, uid, { bestLayers: save.bestLayers });
+
   ctx.store.addRun({
     runId,
     uid,
@@ -213,6 +217,12 @@ export async function main(event = {}, ctx = defaultContext) {
     dailyRank,
     daily: { used: st.used, limit: st.limit, left: Math.max(0, st.limit - st.used) },
     coin: coinGranted,
+    coinBalance: ctx.store.getSave(uid).coin,
+    coinToday: ctx.store.getSave(uid).coinToday,
+    achievementCoin: ach.coinGranted,
+    achievements: ach.claimed,
+    achievementBoard: achievementBoard(ctx.store.getSave(uid)),
+    themeUnlocked: ach.themeUnlocked,
     replayOk,
     replayReason,
     sign: signScore(uid, score, runSeed),

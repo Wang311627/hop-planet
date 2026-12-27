@@ -37,6 +37,11 @@ export interface HudCallbacks {
   onShuffleQuip: () => void;
   onSaveCard: () => void;
   onCloseCard: () => void;
+  /** W5：结算双倍金币 / 首页挑战次数 +1 / 商店 / 排行榜 */
+  onDouble: () => void;
+  onAdRetry: () => void;
+  onOpenShop: () => void;
+  onOpenRank: () => void;
 }
 
 export interface HomeMeta {
@@ -125,6 +130,10 @@ export class Hud {
     el('btn-card-shuffle').addEventListener('click', () => this.cb.onShuffleQuip());
     el('btn-card-save').addEventListener('click', () => this.cb.onSaveCard());
     el('btn-card-close').addEventListener('click', () => this.cb.onCloseCard());
+    el('btn-double').addEventListener('click', () => this.cb.onDouble());
+    el('btn-ad-retry').addEventListener('click', () => this.cb.onAdRetry());
+    el('btn-shop').addEventListener('click', () => this.cb.onOpenShop());
+    el('btn-rank').addEventListener('click', () => this.cb.onOpenRank());
     this.soundBtn.addEventListener('click', () => this.cb.onToggleSound());
     this.pillSfx.addEventListener('click', () => this.cb.onToggleSound());
     this.pillHaptic.addEventListener('click', () => this.cb.onToggleHaptic());
@@ -170,6 +179,26 @@ export class Hud {
 
   setCountdown(text: string): void {
     el('daily-countdown').textContent = text;
+  }
+
+  /** 首页金币（服务端权威余额的展示缓存） */
+  setHomeCoin(coin: number): void {
+    el('home-coin').textContent = `◈ ${coin}`;
+  }
+
+  /** 挑战次数 +1 入口：仅在剩余 0 次时出现；文案随广告开关切换 */
+  setAdRetry(visible: boolean, label: string): void {
+    const btn = el('btn-ad-retry');
+    btn.textContent = label;
+    btn.classList.toggle('hidden', !visible);
+  }
+
+  /** 结算页双倍金币按钮状态 */
+  setDoubleState(text: string, enabled: boolean): void {
+    const btn = el<HTMLButtonElement>('btn-double');
+    btn.disabled = !enabled;
+    btn.classList.toggle('hidden', !enabled && !text);
+    el('result-double').textContent = text;
   }
 
   hideStart(): void {

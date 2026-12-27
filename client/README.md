@@ -1,4 +1,4 @@
-# 跳跳星球 · 客户端（W3b 喜爱度增强）
+# 跳跳星球 · 客户端（W5 广告 + 榜单 + 解锁）
 
 W2 已交付工程结构 + `IPlatform` + 40 层窗口生成器 + 整数判定链 + 包体门禁；
 W3 补齐**判定与计分闭环**；W3b 按《用户喜爱度功能规划 v0.1》把 W1 原型里已验证的
@@ -17,13 +17,23 @@ W3 补齐**判定与计分闭环**；W3b 按《用户喜爱度功能规划 v0.1�
 - 高光战绩卡（Canvas 1080×1440、称号 / 梗文案可切换、下载 PNG）；
 - 暂停 + 切后台自动暂停、音效/震动开关、本地存档（`localStorage`，待服务端判发）。
 
+## W5 新增（广告留接口、默认不接）
+
+- `platform/ads.ts`：`wx.createRewardedVideoAd` 真实调用点 + Mock；`adEnabled` 默认 false，
+  关闭时业务层直接走免费/金币兜底，不弹任何广告；
+- `platform/openData.ts`：好友榜（20 账号 Mock / `wx.getFriendCloudStorage`），
+  `score` key 内 `wxgame` 用于排序、`daily` 为每日挑战扩展字段；
+- `core/rank.ts`：每日 Top100 快照的自身成绩乐观插入（服务端最多滞后 1 小时）；
+- `core/catalog.ts` + `ui/Meta.ts`：角色商店 / 主题（20/40/60 层解锁）/ 成就（10/30/50 层发币）；
+- `platform/subpackage.ts`：分包 `sub_theme` 懒加载（容器内 Mock 分块 + 让帧，单帧 < 16ms）。
+
 ## 运行
 
 ```bash
 cd client
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 71 条单测（确定性 / 判定 / 计分 / 闭环 / W3 规则 / 模拟 / 喜爱度）
+npm test           # 93 条单测（确定性 / 判定 / 计分 / 闭环 / W3b 喜爱度 / W4 回放 / W5 榜单·商店·广告策略）
 npm run build      # tsc 类型检查 + vite 构建 + 3.2MB 包体门禁
 ```
 

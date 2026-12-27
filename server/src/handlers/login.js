@@ -11,6 +11,8 @@
 import { checkVersion, tokenFor, uidFromLoginKey } from '../auth.js';
 import { defaultContext } from '../context.js';
 import { fail, ok } from '../errors.js';
+import { AD_FALLBACK } from '../../../shared/adPolicy.js';
+import { applyAchievements, achievementBoard } from '../achievements.js';
 
 export async function main(event = {}, ctx = defaultContext) {
   const versionError = checkVersion(event);
@@ -47,23 +49,34 @@ export async function main(event = {}, ctx = defaultContext) {
   const daily = ctx.store.dailySeed();
   const st = ctx.store.dailyState(uid);
 
+  // 历史 bestLayers 可能已达标但未领奖（老存档迁移）：登录时补判一次，幂等
+  const ach = applyAchievements(ctx.store, uid, { bestLayers: save.bestLayers });
+  const after = ctx.store.getSave(uid);
+
   return ok({
     uid,
     token: tokenFor(uid),
     isNew,
     nickname: user.nickname,
     profile: {
-      bestScore: save.bestScore,
-      bestLayers: save.bestLayers,
-      bestCombo: save.bestCombo,
-      coin: save.coin,
-      coinToday: save.coinToday,
-      tickets: save.tickets,
-      ownedRoles: save.ownedRoles,
-      themeUnlocked: save.themeUnlocked,
-      claimedAchievements: save.claimedAchievements,
-      runs: save.runs,
-      rev: save.rev,
+      bestScore: after.bestScore,
+      bestLayers: after.bestLayers,
+      bestCombo: after.bestCombo,
+      coin: after.coin,
+      coinToday: after.coinToday,
+      tickets: after.tickets,
+      role: after.role,
+      ownedRoles: after.ownedRoles,
+      themeUnlocked: after.themeUnlocked,
+      claimedAchievements: after.claimedAchievements,
+      runs: after.runs,
+      rev: after.rev,
+    },
+    achievements: achievementBoard(after),
+    pendingAchievements: ach.claimed,
+    features: {
+      adEnabled: ctx.adEnabled === true,
+      adFallback: AD_FALLBACK,
     },
     daily: {
       dateKey: daily.dateKey,

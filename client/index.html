@@ -88,7 +88,13 @@
           <div class="pills">
             <button id="pill-sfx" class="pill">音效 开</button>
             <button id="pill-haptic" class="pill">震动 开</button>
+            <span id="home-coin" class="pill coin-pill">◈ 0</span>
           </div>
+          <div class="home-actions">
+            <button id="btn-shop" class="ghost">商店 / 成就</button>
+            <button id="btn-rank" class="ghost">排行榜</button>
+          </div>
+          <button id="btn-ad-retry" class="ghost hidden">挑战次数 +1</button>
           <div id="best-line" class="best-line"></div>
           <button id="btn-start" class="primary">开始游戏</button>
           <div class="tip-line">按 D 打开判定调试面板（桌面端）</div>
@@ -135,9 +141,44 @@
           <div id="result-next" class="result-next"></div>
           <div id="result-daily" class="result-daily"></div>
           <div id="result-coin" class="result-coin">◈ 0</div>
+          <button id="btn-double" class="ghost">金币 ×2</button>
+          <div id="result-double" class="tip-line"></div>
           <button id="btn-again" class="primary">再来一局</button>
           <button id="btn-share" class="ghost">生成高光战绩卡</button>
           <button id="btn-result-home" class="ghost">返回首页</button>
+        </div>
+      </div>
+
+      <div id="overlay-shop" class="overlay hidden">
+        <div class="panel wide">
+          <div class="overlay-head">
+            <span class="brand small">星球商店</span>
+            <span id="shop-coin" class="coin">◈ 0</span>
+          </div>
+          <div class="section-title">角色（金币购买，永久拥有）</div>
+          <div id="shop-roles" class="cards"></div>
+          <div class="section-title">主题（成就解锁）</div>
+          <div id="shop-themes" class="cards"></div>
+          <div class="section-title">成就</div>
+          <div id="shop-ach" class="ach-list"></div>
+          <div id="shop-sub" class="tip-line">分包：未加载</div>
+          <button id="btn-shop-close" class="primary">关闭</button>
+        </div>
+      </div>
+
+      <div id="overlay-rank" class="overlay hidden">
+        <div class="panel wide">
+          <div class="overlay-head">
+            <span class="brand small">排行榜</span>
+            <span id="rank-ver" class="tip-line mono"></span>
+          </div>
+          <div class="tabs">
+            <button id="tab-friend" class="tab on">好友榜</button>
+            <button id="tab-daily" class="tab">每日 Top100</button>
+          </div>
+          <div id="rank-list" class="rank-list"></div>
+          <div id="rank-note" class="tip-line"></div>
+          <button id="btn-rank-close" class="primary">关闭</button>
         </div>
       </div>
 

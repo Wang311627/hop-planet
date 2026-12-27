@@ -1,21 +1,21 @@
 /**
  * config（云函数：cloudfunctions/config）
  *
- * 下发 14 张策划表 + 当日 seed + 每日榜单快照。
- * 客户端换表不必发版；表与 shared/config.generated.js 完全一致。
+ * 下发 14 张策划表 + 当日 seed + 每日挑战 Top100 每小时快照 + 功能开关。
+ *
+ * 榜单快照（技术方案 §4.7 / §9.4）：
+ *   客户端带 payload.rankVer = "rank_YYYYMMDD_HH" 请求，命中则回同一份快照（可缓存），
+ *   未命中则生成并冻结该小时快照；正式环境由云开发定时器每小时 05 分预写。
  */
 
 import { checkVersion, requireUser } from '../auth.js';
 import { CONFIG_VERSION, exportTables } from '../config.js';
 import { defaultContext } from '../context.js';
 import { fail, ok } from '../errors.js';
+import { AD_FALLBACK } from '../../../shared/adPolicy.js';
+import { rankVer } from '../store.js';
 
-function maskNickname(name) {
-  const s = String(name ?? '');
-  if (!s) return '玩家';
-  if (s.length <= 1) return s;
-  return s[0] + '*'.repeat(Math.min(2, s.length - 1));
-}
+const RANK_VER_RE = /^rank_(\d{8})_(\d{2})$/;
 
 export async function main(event = {}, ctx = defaultContext) {
   const versionError = checkVersion(event);
@@ -34,14 +34,17 @@ export async function main(event = {}, ctx = defaultContext) {
 
   const daily = ctx.store.dailySeed();
   const st = ctx.store.dailyState(uid);
-  const board = ctx.store.dailyBoard().slice(0, 100).map((r, i) => ({
-    uidHash: r.uid.slice(0, 8),
-    nickname: maskNickname(ctx.store.user(r.uid)?.nickname),
-    score: r.score,
-    layers: r.layers,
-    perfects: r.perfects,
-    rank: i + 1,
-  }));
+
+  // 榜单快照：请求版本合法且是今天 → 命中/生成该小时；否则回落到当前小时
+  let dateKey = daily.dateKey;
+  let hour = ctx.store.currentHour();
+  const reqVer = typeof payload.rankVer === 'string' ? payload.rankVer : '';
+  const m = RANK_VER_RE.exec(reqVer);
+  if (m && m[1] === daily.dateKey) {
+    dateKey = m[1];
+    hour = Math.min(23, Math.max(0, Number(m[2])));
+  }
+  const snap = ctx.store.ensureRankSnapshot(dateKey, hour);
 
   return ok({
     configVersion: CONFIG_VERSION,
@@ -55,6 +58,15 @@ export async function main(event = {}, ctx = defaultContext) {
       left: Math.max(0, st.limit - st.used),
     },
     tables: exportTables(),
-    rank_daily: board,
+    // 榜单快照：ver 供客户端做本地缓存键（最多滞后 1 小时）
+    rank: snap,
+    rank_daily: snap.board,
+    features: {
+      adEnabled: ctx.adEnabled === true,
+      adFallback: AD_FALLBACK,
+      rankVerMaxAgeMs: 3600 * 1000,
+    },
   });
 }
+
+export { rankVer };

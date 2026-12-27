@@ -33,6 +33,15 @@ export interface ProfileData {
   firstPerfect: boolean;
   sfx: boolean;
   haptic: boolean;
+  /** —— W5：金币经济（数值以服务端为准，这里只做展示缓存） —— */
+  coin: number;
+  coinToday: number;
+  role: string;
+  ownedRoles: string[];
+  themeUnlocked: string[];
+  claimedAchievements: string[];
+  /** 当前使用的主题（本地偏好，主题本身由服务端解锁） */
+  theme: string;
 }
 
 const EMPTY: ProfileData = {
@@ -48,7 +57,27 @@ const EMPTY: ProfileData = {
   firstPerfect: false,
   sfx: true,
   haptic: true,
+  coin: 0,
+  coinToday: 0,
+  role: 'role_01',
+  ownedRoles: ['role_01'],
+  themeUnlocked: ['theme_01'],
+  claimedAchievements: [],
+  theme: 'theme_01',
 };
+
+/** 服务端档案（字段可能随版本增减，按可选处理） */
+export interface ServerProfileLike {
+  bestScore: number;
+  bestLayers: number;
+  bestCombo?: number;
+  coin?: number;
+  coinToday?: number;
+  role?: string;
+  ownedRoles?: string[];
+  themeUnlocked?: string[];
+  claimedAchievements?: string[];
+}
 
 export interface RunRecordInput {
   score: number;
@@ -84,6 +113,11 @@ export class Profile {
       this.data.dailyUsed = 0;
       this.save();
     }
+    // 老存档迁移：默认角色/主题必须存在
+    if (!this.data.ownedRoles.includes('role_01')) this.data.ownedRoles.unshift('role_01');
+    if (!this.data.themeUnlocked.includes('theme_01')) this.data.themeUnlocked.unshift('theme_01');
+    if (!this.data.role) this.data.role = 'role_01';
+    if (!this.data.theme) this.data.theme = 'theme_01';
   }
 
   save(): void {
@@ -137,24 +171,101 @@ export class Profile {
     this.save();
   }
 
+  // —— W5：金币 / 角色 / 主题 ——
+
+  get coin(): number {
+    return this.data.coin;
+  }
+
+  get coinToday(): number {
+    return this.data.coinToday;
+  }
+
+  get role(): string {
+    return this.data.role;
+  }
+
+  get theme(): string {
+    return this.data.theme;
+  }
+
+  get ownedRoles(): string[] {
+    return this.data.ownedRoles.slice();
+  }
+
+  get themeUnlocked(): string[] {
+    return this.data.themeUnlocked.slice();
+  }
+
+  get claimedAchievements(): string[] {
+    return this.data.claimedAchievements.slice();
+  }
+
+  hasRole(roleId: string): boolean {
+    return this.data.ownedRoles.includes(roleId);
+  }
+
+  hasTheme(themeId: string): boolean {
+    return this.data.themeUnlocked.includes(themeId);
+  }
+
+  setRole(roleId: string): void {
+    this.data.role = roleId;
+    this.save();
+  }
+
+  setTheme(themeId: string): void {
+    if (!this.hasTheme(themeId)) return;
+    this.data.theme = themeId;
+    this.save();
+  }
+
+  /** 服务端发放的金币（成就 / 双倍 / 榜奖）；入账前由服务端封顶，这里只同步 */
+  applyCoin(coin: number, coinToday = this.data.coinToday): void {
+    this.data.coin = Math.max(0, Math.round(coin));
+    this.data.coinToday = Math.max(0, Math.round(coinToday));
+    this.save();
+  }
+
   /** 登录时合并本地旧存档：只升不降，随后立即 save 推给服务端 */
-  hydrateFromServer(save: { bestScore: number; bestLayers: number; bestCombo?: number }): void {
+  hydrateFromServer(save: ServerProfileLike): void {
     this.data.best = Math.max(this.data.best, Math.round(save.bestScore));
     this.data.bestLayers = Math.max(this.data.bestLayers, Math.round(save.bestLayers));
     if (Number.isFinite(save.bestCombo)) {
       this.data.bestCombo = Math.max(this.data.bestCombo, Math.round(save.bestCombo as number));
     }
+    this.applyCollections(save);
     this.save();
   }
 
   /** 服务端权威存档（bestLayers 以服务端为准） */
-  applyServerSave(save: { bestScore: number; bestLayers: number; bestCombo?: number }): void {
+  applyServerSave(save: ServerProfileLike): void {
     this.data.best = Math.max(0, Math.round(save.bestScore));
     this.data.bestLayers = Math.max(0, Math.round(save.bestLayers));
     if (Number.isFinite(save.bestCombo)) {
       this.data.bestCombo = Math.max(0, Math.round(save.bestCombo as number));
     }
+    this.applyCollections(save);
     this.save();
+  }
+
+  /** 金币 / 角色 / 主题 / 成就位图的并集同步（服务端为准，缺失字段不动） */
+  private applyCollections(save: ServerProfileLike): void {
+    if (Number.isFinite(save.coin)) this.data.coin = Math.max(0, Math.round(save.coin as number));
+    if (Number.isFinite(save.coinToday)) {
+      this.data.coinToday = Math.max(0, Math.round(save.coinToday as number));
+    }
+    if (save.role) this.data.role = String(save.role);
+    if (Array.isArray(save.ownedRoles)) {
+      this.data.ownedRoles = Array.from(new Set(['role_01', ...save.ownedRoles.map(String)]));
+    }
+    if (Array.isArray(save.themeUnlocked)) {
+      this.data.themeUnlocked = Array.from(new Set(['theme_01', ...save.themeUnlocked.map(String)]));
+    }
+    if (Array.isArray(save.claimedAchievements)) {
+      this.data.claimedAchievements = Array.from(new Set(save.claimedAchievements.map(String)));
+    }
+    if (!this.data.themeUnlocked.includes(this.data.theme)) this.data.theme = 'theme_01';
   }
 
   /** 开局计入一次今日挑战（与 W1 一致：原型不强制拦截，只展示剩余次数） */

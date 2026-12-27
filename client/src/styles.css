@@ -802,3 +802,221 @@ button {
   top: -46px;
   z-index: 2;
 }
+
+/* —— W5：金币 / 商店 / 排行榜 —— */
+.coin-pill {
+  border-color: rgba(255, 215, 95, 0.35);
+  color: var(--gold);
+}
+
+.home-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.home-actions button {
+  flex: 1;
+  padding: 10px 8px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.overlay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel.wide {
+  width: min(92vw, 480px);
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.section-title {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(232, 244, 255, 0.55);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.card {
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card.active {
+  border-color: rgba(126, 240, 196, 0.55);
+  background: rgba(126, 240, 196, 0.1);
+}
+
+.card.locked {
+  opacity: 0.55;
+}
+
+.card-name {
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-desc {
+  font-size: 11px;
+  line-height: 1.5;
+  color: rgba(232, 244, 255, 0.6);
+  min-height: 32px;
+}
+
+.card-foot button {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.tag {
+  font-size: 11px;
+  color: rgba(232, 244, 255, 0.55);
+}
+
+.tag.on {
+  color: var(--mint);
+}
+
+.ach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ach-row {
+  display: grid;
+  grid-template-columns: 1.1fr 0.6fr 1.3fr 0.7fr;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(232, 244, 255, 0.72);
+}
+
+.ach-row.done {
+  background: rgba(255, 215, 95, 0.08);
+  color: var(--gold);
+}
+
+.ach-cond,
+.ach-state {
+  text-align: right;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.tab {
+  flex: 1;
+  padding: 9px 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(232, 244, 255, 0.7);
+}
+
+.tab.on {
+  background: rgba(126, 240, 196, 0.12);
+  border-color: rgba(126, 240, 196, 0.4);
+  color: var(--mint);
+}
+
+.rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rank-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 62px 66px;
+  align-items: center;
+  font-size: 12px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(232, 244, 255, 0.8);
+}
+
+.rank-row.self {
+  background: rgba(255, 215, 95, 0.1);
+  border: 1px solid rgba(255, 215, 95, 0.35);
+  color: var(--gold);
+}
+
+.rank-no {
+  font-family: ui-monospace, Menlo, monospace;
+  opacity: 0.7;
+}
+
+.rank-layers {
+  text-align: right;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.rank-score {
+  text-align: right;
+  font-weight: 700;
+}
+
+.rank-empty {
+  padding: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(232, 244, 255, 0.5);
+}
+
+/* 窄屏兜底：首页 pills / 按钮不再横向溢出（W5 新增金币胶囊后） */
+.pills {
+  flex-wrap: wrap;
+}
+
+.pill {
+  flex: 1 1 28%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.home-actions {
+  width: 100%;
+}
+
+.overlay {
+  overflow-x: hidden;
+}

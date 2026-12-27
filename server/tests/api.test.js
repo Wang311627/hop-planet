@@ -115,7 +115,9 @@ test('存档合并：双设备一致，bestLayers 以服务端为准', async () 
     ctx,
   );
   assert.equal(dev1.code, 0);
-  assert.equal(dev1.data.save.coin, 0, '客户端上报金币必须被忽略');
+  // 客户端上报金币被忽略；这里的 200 是服务端按 bestLayers=12 判发的 A01 成就金币
+  assert.equal(dev1.data.save.coin, 200, '客户端上报金币必须被忽略（200 为服务端成就发放）');
+  assert.deepEqual(dev1.data.save.claimedAchievements, ['A01']);
 
   const dev2 = await call(
     'save',
@@ -305,7 +307,8 @@ test('24 个错误码全部可触发', async () => {
     await call('login', { payload: { loginCode: 'errors-A', dailyEnter: true }, version: VERSION }, ctx);
   }
   record(await call('login', { payload: { loginCode: 'errors-A', dailyEnter: true }, version: VERSION }, ctx));
-  // 4009 每日加次数用尽（最多 2 次）
+  // 4009 每日加次数用尽（最多 2 次；广告默认关闭，兜底为免费 1 次 + 金币 100）
+  ctx.store.creditCoin(auth.uid, 300);
   await call('adVerify', authed(auth, { scene: 'dailyRetry', nonce: 'nonce-retry-1' }), ctx);
   await call('adVerify', authed(auth, { scene: 'dailyRetry', nonce: 'nonce-retry-2' }), ctx);
   record(await call('adVerify', authed(auth, { scene: 'dailyRetry', nonce: 'nonce-retry-3' }), ctx));
@@ -336,18 +339,29 @@ test('24 个错误码全部可触发', async () => {
   for (const code of ERROR_CODE_LIST) assert.ok(seen.has(code), `缺少错误码 ${code}`);
 });
 
-test('adVerify：复活门槛通过后返回 coin/usage；金币宝箱受 1200 上限约束', async () => {
+test('adVerify：广告默认关闭时走免费/金币兜底；打开开关走广告通道', async () => {
   const ctx = newCtx();
   const auth = await loginAs(ctx, 'ad-A');
   await call('save', authed(auth, { op: 'merge', deviceId: 'dev-A', patch: { bestScore: 1000 } }), ctx);
 
+  // 默认 adEnabled=false：复活先走每日免费 1 次（不占广告日限计数）
   const revive = await call(
     'adVerify',
     authed(auth, { scene: 'revive', nonce: 'nonce-revive-ok', runScore: 900 }),
     ctx,
   );
   assert.equal(revive.code, 0, JSON.stringify(revive.data));
-  assert.equal(revive.data.usage.count, 1);
+  assert.equal(revive.data.channel, 'free');
+  assert.equal(revive.data.freeLeft, 0);
+
+  // 免费额度用尽、金币也不足 → 3005（不发奖）
+  const again = await call(
+    'adVerify',
+    authed(auth, { scene: 'revive', nonce: 'nonce-revive-2', runScore: 900 }),
+    ctx,
+  );
+  assert.equal(again.code, 3005);
+  assert.equal(again.data.reason, 'no_channel');
 
   const low = await call(
     'adVerify',
@@ -356,13 +370,26 @@ test('adVerify：复活门槛通过后返回 coin/usage；金币宝箱受 1200 �
   );
   assert.equal(low.code, 4005);
 
-  const chest = await call(
+  // 广告通道在开关关闭时被明确拒绝
+  const adOff = await call(
     'adVerify',
-    authed(auth, { scene: 'coinChest', nonce: 'nonce-chest-ok' }),
+    authed(auth, { scene: 'revive', nonce: 'nonce-revive-ad', runScore: 900, channel: 'ad' }),
     ctx,
   );
-  assert.equal(chest.code, 0);
+  assert.equal(adOff.code, 3005);
+  assert.equal(adOff.data.reason, 'ad_disabled');
+
+  // 打开开关：纯广告位恢复原口径（宝箱 150–300，600s 最小间隔）
+  const adCtx = createContext({ store: ctx.store, now: () => NOW, adEnabled: true });
+  const chest = await call('adVerify', authed(auth, { scene: 'coinChest', nonce: 'nonce-chest-on' }), adCtx);
+  assert.equal(chest.code, 0, JSON.stringify(chest.data));
   assert.ok(chest.data.coinGranted >= 150 && chest.data.coinGranted <= 300);
+  const tooSoon = await call(
+    'adVerify',
+    authed(auth, { scene: 'coinChest', nonce: 'nonce-chest-on-2' }),
+    adCtx,
+  );
+  assert.equal(tooSoon.code, 3005);
 });
 
 test('scoreSubmit：endless 未抽中时跳过重放，但 L1 上界仍生效', async () => {

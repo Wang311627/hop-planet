@@ -82,8 +82,8 @@ export class WxAdapter implements IPlatform {
     return { code: r.code, message: r.message, ...(data ?? {}) };
   }
 
-  async fetchConfig(): Promise<ServerConfig> {
-    const r = await this.call<Omit<ServerConfig, 'code' | 'message'>>('config', {});
+  async fetchConfig(rankVer?: string): Promise<ServerConfig> {
+    const r = await this.call<Omit<ServerConfig, 'code' | 'message'>>('config', rankVer ? { rankVer } : {});
     return { code: r.code, message: r.message, ...(r.data ?? {}) };
   }
 
@@ -112,6 +112,12 @@ export class WxAdapter implements IPlatform {
       sign: string;
       replayOk: boolean;
       replayReason: string;
+      achievementCoin: number;
+      coinBalance: number;
+      coinToday: number;
+      achievements: import('./IPlatform').ClaimedAchievement[];
+      achievementBoard: import('./IPlatform').AchievementStatus[];
+      themeUnlocked: string[];
     }>('scoreSubmit', payload);
     const d = r.data;
     return {
@@ -127,6 +133,12 @@ export class WxAdapter implements IPlatform {
       sign: d?.sign,
       replayOk: d?.replayOk,
       replayReason: d?.replayReason,
+      achievementCoin: d?.achievementCoin ?? 0,
+      coinBalance: d?.coinBalance,
+      coinToday: d?.coinToday,
+      achievements: d?.achievements ?? [],
+      achievementBoard: d?.achievementBoard,
+      themeUnlocked: d?.themeUnlocked,
     };
   }
 

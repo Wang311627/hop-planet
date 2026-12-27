@@ -16,16 +16,30 @@ import './styles.css';
 import { getTables, bundleFromServerTables } from './core/tables';
 import { dateKeyCN, deriveSeed, seedHex } from './core/rng';
 import { canOfferRevive } from './core/revive';
+import { mergeSelfRank, rankVerFor } from './core/rank';
 import { Profile } from './core/profile';
 import { isMilestone, nextMilestone } from './core/milestones';
+import { ACHIEVEMENTS, ROLES, THEMES, THEME_COLORS, rewardText } from './core/catalog';
 import { createPlatform } from './platform/createPlatform';
-import type { DailyInfo, ServerProfile } from './platform/IPlatform';
+import type {
+  AdVerifyResult,
+  DailyInfo,
+  Features,
+  RankEntry,
+  RankSnapshot,
+  ServerProfile,
+} from './platform/IPlatform';
+import { createOpenDataBridge, type OpenDataBridge } from './platform/openData';
+import { loadSubpackage, type SubpackageLoadResult } from './platform/subpackage';
+import { RewardedAdService } from './platform/ads';
 import { GameSession, type RunResult } from './game/GameSession';
 import { CameraRig } from './game/CameraRig';
 import { IsoRenderer } from './game/IsoRenderer';
 import { Sfx } from './game/Sfx';
 import { Hud } from './ui/Hud';
+import { MetaUI } from './ui/Meta';
 import { drawCard, pickComfort, pickQuips, pickTitle, type CardRun } from './ui/Card';
+import { AD_FALLBACK } from '../../shared/adPolicy.js';
 
 /** 复活弹窗倒计时（策划 v0.4 §4.5：3 秒未选择自动放弃） */
 const REVIVE_SECONDS = 3;
@@ -37,6 +51,9 @@ async function boot(): Promise<void> {
   // W4：login → config 都走真实接口；失败才退回离线数据（保底可玩）
   let daily: DailyInfo;
   let serverProfile: ServerProfile | null = null;
+  // W5：广告默认关闭（服务端 features.adEnabled，缺省 false → 不弹广告、不发广告奖励）
+  let features: Features = { adEnabled: false, adFallback: AD_FALLBACK };
+  let myUid = '';
   try {
     const auth = await platform.login();
     if (auth.code !== 0 || !auth.daily) throw new Error(`login ${auth.code} ${auth.message ?? ''}`);
@@ -47,6 +64,8 @@ async function boot(): Promise<void> {
     }
     daily = cfg.daily ?? auth.daily;
     serverProfile = auth.profile ?? null;
+    features = cfg.features ?? auth.features ?? features;
+    myUid = auth.uid ?? '';
   } catch (err) {
     console.warn('[boot] 服务端不可用，使用离线 seed（成绩不上传）', err);
     daily = {
@@ -76,6 +95,13 @@ async function boot(): Promise<void> {
   const camera = new CameraRig();
   const sfx = new Sfx(tables);
   sfx.setEnabled(profile.sfx);
+  renderer.setRole(profile.role);
+  renderer.setTheme(THEME_COLORS[profile.theme] ?? null);
+
+  // W5：广告服务（默认关闭；打开后先拉激励视频再走 adVerify）+ 开放数据域 + 分包
+  const ads = new RewardedAdService();
+  ads.setEnabled(features.adEnabled === true);
+  const openData: OpenDataBridge = createOpenDataBridge();
 
   let running = false;
   let recorded = false;
@@ -83,6 +109,14 @@ async function boot(): Promise<void> {
   let runBestBefore = profile.best;
   let hitStopMs = 0;
   let chargeToneOn = false;
+  /** 本局 runId：复活 / 双倍 / 成绩提交共用，服务端据此做幂等与重放拒绝 */
+  let currentRunId = '';
+  /** 最近一局结果（双倍金币与乐观插入榜单用） */
+  let lastRun: RunResult | null = null;
+  let doubleUsed = false;
+  let subResult: SubpackageLoadResult | null = null;
+  let rankTab: 'friend' | 'daily' = 'daily';
+  let rankSnapshot: RankSnapshot | null = null;
 
   /** 待处理的复活弹窗（3 秒内未选择 → 结算） */
   let pendingRevive: { result: RunResult } | null = null;
@@ -133,6 +167,34 @@ async function boot(): Promise<void> {
     },
     onSaveCard: () => saveCard(),
     onCloseCard: () => hud.hideCard(),
+    onDouble: () => {
+      void doDouble();
+    },
+    onAdRetry: () => {
+      void doAdRetry();
+    },
+    onOpenShop: () => {
+      void openShop();
+    },
+    onOpenRank: () => {
+      void openRank('daily');
+    },
+  });
+
+  // W5 面板：商店 / 排行榜（DOM 在 index.html，逻辑与对局 HUD 分开）
+  const meta = new MetaUI({
+    onBuyRole: (id) => {
+      void buyRole(id);
+    },
+    onEquipRole: (id) => {
+      void equipRole(id);
+    },
+    onPickTheme: (id) => pickTheme(id),
+    onCloseShop: () => meta.hideShop(),
+    onTab: (tab) => {
+      void renderRank(tab);
+    },
+    onCloseRank: () => meta.hideRank(),
   });
 
   const session = new GameSession(tables, daily.seed, {
@@ -233,6 +295,13 @@ async function boot(): Promise<void> {
         })),
       ),
     });
+    hud.setHomeCoin(profile.coin);
+    // 次数用尽时才露出 +1 入口；文案随广告开关切换（默认走免费/金币兜底）
+    const rule = features.adFallback?.dailyRetry ?? AD_FALLBACK.dailyRetry;
+    hud.setAdRetry(
+      profile.dailyLeft() <= 0,
+      ads.adEnabled ? '看广告 挑战次数 +1' : `挑战次数 +1（免费 1 次/日，或 ◈${rule.coinCost}）`,
+    );
   }
 
   /** 关闭复活弹窗（放弃 / 倒计时结束 / 重开） */
@@ -277,31 +346,36 @@ async function boot(): Promise<void> {
     const pending = pendingRevive;
     if (!pending) return;
     const { result } = pending;
-    platform.track('revive_click', { layer: result.layers, score: result.score, cost_type: 'ad' });
+    platform.track('revive_click', { layer: result.layers, score: result.score, cost_type: ads.adEnabled ? 'ad' : 'free' });
 
-    // 服务端复核复活门槛（4005 静默拒绝）；网络失败时按本地门槛继续，避免打断玩家
-    try {
-      const ad = await platform.adVerify({
-        scene: 'revive',
-        runScore: result.score,
-        nonce: makeNonce(),
-      });
-      if (ad.code === 4005) {
-        hud.toast('本局分数未达复活门槛');
-        closeReviveToResult();
-        return;
-      }
-      if (ad.code !== 0) {
-        hud.toast(ad.message ?? '广告校验失败，请稍后再试');
-        closeReviveToResult();
-        return;
-      }
-    } catch (err) {
-      console.warn('[revive] adVerify 网络失败，按本地门槛继续', err);
+    // 服务端复核复活门槛（4005 静默拒绝）+ 每局一次（runId 重放被拒 4003）
+    const ad = await requestAdReward('revive', { runScore: result.score, runId: currentRunId });
+    if (ad.code === 4005) {
+      hud.toast('本局分数未达复活门槛');
+      closeReviveToResult();
+      return;
     }
+    if (ad.code === 4003) {
+      hud.toast('本局已复活过');
+      closeReviveToResult();
+      return;
+    }
+    if (ad.code === 3005 || ad.code === 2004) {
+      hud.toast(ad.code === 2004 ? '金币不足，无法复活' : '今日复活额度已用完');
+      closeReviveToResult();
+      return;
+    }
+    if (ad.code !== 0) {
+      hud.toast(ad.message ?? '复活校验失败，请稍后再试');
+      closeReviveToResult();
+      return;
+    }
+    if (ad.channel === 'free' || ad.channel === 'coin') {
+      hud.toast(ad.channel === 'free' ? '免费复活（今日 1 次）' : `消耗 ${ad.coinCost ?? 0} 金币复活`);
+    }
+    if (ad.save) profile.applyCoin(ad.save.coin, ad.save.coinToday);
 
     clearRevive();
-    // W5 接激励视频后只替换此处（广告看完 → 调 server 校验 → revive）
     if (!session.revive()) {
       finalizeResult(result);
       return;
@@ -311,7 +385,7 @@ async function boot(): Promise<void> {
     hud.toast('复活成功 · 连击归 1');
     platform.track('revive_result', {
       success: 1,
-      cost_type: 'ad',
+      cost_type: ad.channel ?? 'free',
       layer: result.layers,
       ticket_used_today: 0,
     });
@@ -365,6 +439,7 @@ async function boot(): Promise<void> {
 
   /** 结算只落一次：记录存档、生成归因/鼓励/下一目标，并刷新首页 */
   function finalizeResult(result: RunResult): void {
+    lastRun = result;
     const planet = tables.planetFor(result.layers);
     const maxMult =
       result.maxCombo > 0
@@ -415,6 +490,8 @@ async function boot(): Promise<void> {
     });
     sfx.result(isNewBest);
     refreshHomeMeta();
+    doubleUsed = false;
+    refreshDoubleButton();
 
     // 一局只提交一次：复活后 result 已包含完整 trace / revives
     if (!submitted) {
@@ -438,7 +515,7 @@ async function boot(): Promise<void> {
     try {
       const res = await platform.submitScore({
         mode: 'daily',
-        runId: newRunId(),
+        runId: currentRunId || newRunId(),
         seed: result.seed,
         score: result.score,
         layers: result.layers,
@@ -458,12 +535,38 @@ async function boot(): Promise<void> {
           });
         }
         if (res.daily) profile.syncDaily(daily.dateKey, res.daily.used, res.daily.limit);
+        if (res.coinBalance !== undefined) profile.applyCoin(res.coinBalance, res.coinToday ?? profile.coinToday);
         if (res.coinEarned > 0) hud.toast(`金币 +${res.coinEarned}`);
+        const ach = res.achievements ?? [];
+        if (ach.length > 0) {
+          // 成就金币由服务端判发（同一 bestLayers 只发一次），这里只提示
+          const text = ach
+            .map((a) =>
+              a.rewardType === 'coin' ? `${a.name} 金币+${a.coin}` : `${a.name} 解锁主题`,
+            )
+            .join(' · ');
+          hud.toast(`成就达成：${text}`);
+          if (res.themeUnlocked?.length) {
+            profile.applyServerSave({
+              bestScore: profile.best,
+              bestLayers: profile.bestLayers,
+              themeUnlocked: res.themeUnlocked,
+            });
+            renderer.setTheme(THEME_COLORS[profile.theme] ?? null);
+          }
+        }
+        // 好友榜上报（真实微信：wx.setUserCloudStorage，由子域读取）
+        void openData.setMyRecord({
+          score: profile.best,
+          dailyScore: result.score,
+          dateKey: daily.dateKey,
+        });
       } else if (res.code === 4006 || res.code === 4007) {
         // 回放不一致：本地成绩作废，不提示具体原因（避免暴露校验细节）
         console.warn('[scoreSubmit] 回放校验拒绝', res.code, res.replayReason);
       }
       refreshHomeMeta();
+      refreshShop();
     } catch (err) {
       console.warn('[scoreSubmit] 网络失败，成绩仅本地', err);
     }
@@ -490,6 +593,297 @@ async function boot(): Promise<void> {
     } catch (err) {
       console.warn('[save] 网络失败，存档仅本地', err);
     }
+  }
+
+  // —— W5：广告兜底 / 双倍 / 加次数 ——
+
+  function channelLabel(channel: string | undefined, cost = 0): string {
+    if (channel === 'ad') return '广告';
+    if (channel === 'free') return '今日免费';
+    if (channel === 'coin') return `消耗 ${cost} 金币`;
+    return '免费额度';
+  }
+
+  /**
+   * 统一发奖请求：
+   *   adEnabled=false（默认）→ 服务端自动走免费次数 / 金币兜底；
+   *   adEnabled=true         → 先拉激励视频，看完走 ad 通道，失败落回 auto。
+   */
+  async function requestAdReward(
+    scene: 'revive' | 'double' | 'dailyRetry',
+    extra: { runScore?: number; runId?: string; runCoin?: number } = {},
+  ): Promise<AdVerifyResult> {
+    let channel: 'ad' | 'auto' = 'auto';
+    if (ads.adEnabled) {
+      const shown = await ads.show(scene);
+      channel = shown.ok ? 'ad' : 'auto';
+      if (!shown.ok && shown.reason === 'cancelled') hud.toast('广告未看完，改走免费/金币');
+    }
+    try {
+      return await platform.adVerify({ scene, nonce: makeNonce(), channel, ...extra });
+    } catch (err) {
+      console.warn('[adVerify] 网络失败', err);
+      return { code: -1, message: '网络异常，请稍后再试' };
+    }
+  }
+
+  /** 结算页双倍按钮：文案随开关切换，成功后置灰 */
+  function refreshDoubleButton(): void {
+    const coin = lastRun?.coin ?? 0;
+    if (!lastRun) {
+      hud.setDoubleState('', false);
+      return;
+    }
+    if (doubleUsed) {
+      hud.setDoubleState('本局双倍已领取', false);
+      return;
+    }
+    if (coin <= 0) {
+      hud.setDoubleState('本局没有可得金币', false);
+      return;
+    }
+    const rule = features.adFallback?.double ?? AD_FALLBACK.double;
+    const label = ads.adEnabled
+      ? `看广告，本局金币 ×2（+${coin}）`
+      : `本局金币 ×2（今日免费 1 次，或 ◈${rule.coinCost}）`;
+    hud.setDoubleState(label, true);
+  }
+
+  async function doDouble(): Promise<void> {
+    if (!lastRun || doubleUsed) return;
+    doubleUsed = true;
+    hud.setDoubleState('双倍处理中…', false);
+    const res = await requestAdReward('double', { runId: currentRunId, runCoin: lastRun.coin });
+    if (res.code === 0) {
+      if (res.save) profile.applyCoin(res.save.coin, res.save.coinToday);
+      hud.setDoubleState(
+        `双倍到账 +${res.coinGranted ?? 0}（${channelLabel(res.channel, res.coinCost)}）`,
+        false,
+      );
+      hud.toast(`金币 +${res.coinGranted ?? 0}`);
+      sfx.milestone();
+      refreshHomeMeta();
+    } else {
+      doubleUsed = false;
+      const msg =
+        res.code === 2004
+          ? '金币不足'
+          : res.code === 4003
+            ? '本局双倍已领取'
+            : res.code === 3005
+              ? '今日双倍额度已用完'
+              : (res.message ?? '双倍失败');
+      hud.setDoubleState(msg, true);
+      hud.toast(msg);
+    }
+  }
+
+  async function doAdRetry(): Promise<void> {
+    const res = await requestAdReward('dailyRetry', {});
+    if (res.code === 0 && res.daily) {
+      profile.syncDaily(daily.dateKey, res.daily.used, res.daily.limit);
+      daily = { ...daily, used: res.daily.used, limit: res.daily.limit, left: res.daily.left };
+      hud.toast(`挑战次数 +1（${channelLabel(res.channel, res.coinCost)}）`);
+      refreshHomeMeta();
+      return;
+    }
+    hud.toast(
+      res.code === 4009
+        ? '今日加次数已用尽（最多 2 次）'
+        : res.code === 2004
+          ? '金币不足'
+          : (res.message ?? '加次数失败'),
+    );
+  }
+
+  // —— W5：商店 / 成就 / 主题 ——
+
+  function refreshShop(): void {
+    if (!meta.shopOpen) return;
+    meta.renderShop({
+      coin: profile.coin,
+      roles: ROLES.map((r) => ({
+        id: r.id,
+        name: r.name,
+        price: r.price,
+        desc: r.desc,
+        owned: profile.hasRole(r.id),
+        equipped: profile.role === r.id,
+      })),
+      themes: THEMES.map((t) => ({
+        id: t.id,
+        name: t.name,
+        needLayers: t.needLayers,
+        desc: t.desc,
+        unlocked: profile.hasTheme(t.id),
+        active: profile.theme === t.id,
+        color: THEME_COLORS[t.id] ?? '#3FBF8F',
+      })),
+      achievements: ACHIEVEMENTS.map((a) => ({
+        ...a,
+        claimed: profile.claimedAchievements.includes(a.id),
+        reached: profile.bestLayers >= a.threshold,
+        rewardText: rewardText(a),
+      })),
+      subText: subResult
+        ? `分包 sub_theme：${subResult.mode === 'wx' ? '微信' : 'Mock'} 加载 ${subResult.totalMs.toFixed(0)}ms · ` +
+          `最大单帧 ${subResult.maxBlockMs.toFixed(1)}ms · ${subResult.chunks} 块`
+        : '分包：未加载',
+    });
+  }
+
+  async function openShop(): Promise<void> {
+    // 分包加载（真实 wx.loadSubpackage / 容器内 Mock）：打开商店时懒加载，避免首屏卡顿
+    if (!subResult) {
+      const pendingText = '分包加载中…';
+      meta.renderShop({
+        coin: profile.coin,
+        roles: [],
+        themes: [],
+        achievements: [],
+        subText: pendingText,
+      });
+      meta.showShop();
+      try {
+        subResult = await loadSubpackage('sub_theme', {
+          onProgress: (p) => {
+            const node = document.getElementById('shop-sub');
+            if (node) node.textContent = `分包加载中 ${p}%…`;
+          },
+        });
+      } catch (err) {
+        console.warn('[subpackage] 加载失败，使用主包兜底资源', err);
+        subResult = { name: 'sub_theme', mode: 'mock', chunks: 0, totalMs: 0, maxBlockMs: 0, progressEvents: 0 };
+      }
+    }
+    refreshShop();
+    meta.showShop();
+    platform.track('shop_open', { sub_ms: Math.round(subResult?.totalMs ?? 0) });
+  }
+
+  async function buyRole(roleId: string): Promise<void> {
+    try {
+      const res = await platform.save({ op: 'buyRole', roleId });
+      if (res.code === 0 && res.save) {
+        profile.applyServerSave(res.save);
+        renderer.setRole(profile.role);
+        hud.toast(res.alreadyOwned ? '已拥有该角色' : `${res.item?.name ?? '角色'} 已解锁`);
+        sfx.milestone();
+      } else if (res.code === 2004) {
+        hud.toast('金币不足');
+      } else {
+        hud.toast(res.message ?? '购买失败');
+      }
+      refreshShop();
+      refreshHomeMeta();
+    } catch (err) {
+      console.warn('[shop] 购买失败', err);
+      hud.toast('网络异常，购买失败');
+    }
+  }
+
+  async function equipRole(roleId: string): Promise<void> {
+    try {
+      const res = await platform.save({ op: 'equipRole', roleId });
+      if (res.code === 0 && res.save) {
+        profile.applyServerSave(res.save);
+        renderer.setRole(profile.role);
+        hud.toast('已切换角色');
+      } else {
+        hud.toast(res.message ?? '切换失败');
+      }
+      refreshShop();
+    } catch (err) {
+      console.warn('[shop] 切换角色失败', err);
+    }
+  }
+
+  function pickTheme(themeId: string): void {
+    if (!profile.hasTheme(themeId)) {
+      hud.toast('该主题尚未解锁');
+      return;
+    }
+    profile.setTheme(themeId);
+    renderer.setTheme(THEME_COLORS[themeId] ?? null);
+    hud.toast('主题已切换');
+    refreshShop();
+  }
+
+  // —— W5：排行榜（好友榜 / 每日 Top100 快照） ——
+
+  /** 自身成绩乐观插入（服务端快照最多滞后 1 小时；实现见 core/rank.ts） */
+  function withSelf(board: RankEntry[], score: number, layers: number, perfects: number): RankEntry[] {
+    return mergeSelfRank(board, { uid: myUid, score, layers, perfects });
+  }
+
+  function ownDailyScore(): number {
+    return Math.max(lastRun?.score ?? 0, 0);
+  }
+
+  async function openRank(tab: 'friend' | 'daily'): Promise<void> {
+    meta.showRank();
+    await renderRank(tab);
+  }
+
+  async function renderRank(tab: 'friend' | 'daily'): Promise<void> {
+    rankTab = tab;
+    meta.setTab(tab);
+    meta.renderRank(tab, [], '加载中…', '');
+    if (tab === 'friend') {
+      const list = await openData.getFriendRecords();
+      const entries: RankEntry[] = list.map((r, i) => ({
+        uidHash: r.openid,
+        nickname: r.nickname,
+        score: r.score,
+        layers: 0,
+        perfects: 0,
+        rank: i + 1,
+        self: r.openid === 'self',
+      }));
+      meta.renderRank(
+        'friend',
+        entries,
+        `好友 ${entries.length} 人 · ${openData.mode === 'wx' ? '开放数据域' : 'Mock'}`,
+        '好友榜展示无尽最佳（wxgame.score）；每日成绩在 daily 字段，子域单独解析',
+      );
+      return;
+    }
+
+    // 每日 Top100：按当前小时请求快照；同版本优先读本地缓存（最多滞后 1 小时）
+    const now = new Date();
+    const ver = rankVerFor(daily.dateKey, now.getHours());
+    let snap: RankSnapshot | null = null;
+    const cacheKey = `hop.rank.${ver}`;
+    const cached = platform.getStorage(cacheKey);
+    if (cached) {
+      try {
+        snap = JSON.parse(cached) as RankSnapshot;
+      } catch {
+        snap = null;
+      }
+    }
+    if (!snap) {
+      try {
+        const cfg = await platform.fetchConfig(ver);
+        snap = cfg.rank ?? null;
+        if (snap) platform.setStorage(cacheKey, JSON.stringify(snap));
+      } catch (err) {
+        console.warn('[rank] 拉取快照失败', err);
+      }
+    }
+    rankSnapshot = snap;
+    if (!snap) {
+      meta.renderRank('daily', withSelf([], ownDailyScore(), lastRun?.layers ?? 0, lastRun?.perfects ?? 0), '离线', '暂无榜单数据');
+      return;
+    }
+    const board = withSelf(snap.board, ownDailyScore(), lastRun?.layers ?? 0, lastRun?.perfects ?? 0);
+    meta.renderRank(
+      'daily',
+      board,
+      `${snap.ver} · 共 ${board.length} 人`,
+      '每小时快照（最多滞后 1 小时）；自己的成绩已乐观插入并高亮',
+    );
+    void rankSnapshot;
   }
 
   function drawCurrentCard(): void {
@@ -560,6 +954,10 @@ async function boot(): Promise<void> {
     submitted = false;
     runBestBefore = profile.best;
     hitStopMs = 0;
+    // 本局幂等键：复活 / 双倍 / 成绩提交共用（服务端据此拒绝重放）
+    currentRunId = newRunId();
+    lastRun = null;
+    doubleUsed = false;
     session.start(daily.seed);
     running = true;
     sfx.unlock();
@@ -591,6 +989,9 @@ async function boot(): Promise<void> {
     hud.hideResult();
     hud.hideCard();
     hud.hideGuide();
+    meta.hideShop();
+    meta.hideRank();
+    hud.setDoubleState('', false);
     hud.showStart(daily.seed, daily.dateKey);
     refreshHomeMeta();
   }
@@ -774,6 +1175,25 @@ async function boot(): Promise<void> {
       },
       canOfferRevive,
       sfx,
+      // W5 验收钩子（仅 DEV）
+      ads,
+      openData,
+      meta,
+      openRank,
+      openShop,
+      doDouble,
+      doAdRetry,
+      buyRole,
+      equipRole,
+      pickTheme,
+      withSelf,
+      getFeatures: () => features,
+      getLastRun: () => lastRun,
+      getDoubleUsed: () => doubleUsed,
+      getRankSnapshot: () => rankSnapshot,
+      getSubResult: () => subResult,
+      getUid: () => myUid,
+      getRankTab: () => rankTab,
     };
   }
 }
